@@ -81,17 +81,17 @@ interface EspecialesPersonalFormProps {
   correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
-const ROSA_VARIANTES_EP = ['Rosa (Color)', 'Rosa (Roja)', 'Bouquet'] as const;
+const ROSA_VARIANTES_EP = ['Rosa', 'Bouquet'] as const;
 const PRODUCTOS_RESTO_EP = ['Clavel', 'Alstroemeria', 'Gypso'] as const;
 const PRODUCTOS_EP = [
-  'Rosa (Color)',
-  'Rosa (Roja)',
+  'Rosa',
   'Bouquet',
   'Clavel',
   'Alstroemeria',
   'Gypso',
 ] as const;
-const COLORES_BASE_EP = ['Rosado', 'Blanco', 'Amarillo', 'Naranja'] as const;
+const COLORES_BASE_EP = ['Rojo', 'Rosado', 'Blanco', 'Amarillo', 'Naranja'] as const;
+const MAX_COLORES_POR_PRODUCTO_EP = 2;
 const MAX_SOLICITUDES_POR_ANO_EP = 2;
 const MAX_RAMOS_POR_PRODUCTO_EP = 10;
 const MOTIVOS_BASE_EP = [
@@ -178,13 +178,16 @@ function obtenerAnoSolicitudEP(s: EspecialPersonal): string {
   return String(new Date().getFullYear());
 }
 
+function productoRequiereColorEP(producto: string): boolean {
+  return normalizarTextoComp(producto) !== 'BOUQUET';
+}
+
 function claveOcasionSolicitudEP(s: EspecialPersonal): string {
   const fSol = String(s.fechaSolicitud || '').trim();
   const fEnt = String(s.fechaEntrega || '').trim();
   const mot = normalizarTextoComp(s.motivo);
   const corr = String(s.correoConfirmacion || '').trim().toLowerCase();
-  const col = normalizarTextoComp(s.color);
-  const compuesto = [fSol, fEnt, mot, corr, col].join('|');
+  const compuesto = [fSol, fEnt, mot, corr].join('|');
   return compuesto.replace(/\|/g, '') ? compuesto : String(s.id || Math.random());
 }
 
@@ -242,9 +245,13 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       return [];
     }
   });
-  const [coloresSeleccionados, setColoresSeleccionados] = useState<string[]>([]);
-  const [mostrandoInputColor, setMostrandoInputColor] = useState(false);
-  const [nuevoColorInput, setNuevoColorInput] = useState('');
+  const [coloresPorProducto, setColoresPorProducto] = useState<Record<string, string[]>>({});
+  const [mostrandoInputColorPorProducto, setMostrandoInputColorPorProducto] = useState<
+    Record<string, boolean>
+  >({});
+  const [nuevoColorInputPorProducto, setNuevoColorInputPorProducto] = useState<
+    Record<string, string>
+  >({});
 
   // Motivos con persistencia para opciones agregadas
   const [motivosPersonalizados, setMotivosPersonalizados] = useState<string[]>(() => {
@@ -437,9 +444,10 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     [productosCantidades]
   );
 
-  const soloRosaRoja =
-    productosSeleccionadosOrdenados.length === 1 &&
-    productosSeleccionadosOrdenados[0] === 'Rosa (Roja)';
+  const productosConColorSeleccionados = useMemo(
+    () => productosSeleccionadosOrdenados.filter((p) => productoRequiereColorEP(p)),
+    [productosSeleccionadosOrdenados]
+  );
 
   const totalRamosSeleccionados = useMemo(() => {
     return productosSeleccionadosOrdenados.reduce((acc, prod) => {
@@ -465,7 +473,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     return Array.from(mapa.values());
   }, [coloresPersonalizados, solicitudesEspecialesPersonal]);
 
-  const coloresFinales = useMemo(() => {
+  const getColoresFinalesProducto = (prod: string): string[] => {
+    if (!productoRequiereColorEP(prod)) return [];
     const mapa = new Map<string, string>();
     const agregar = (val?: string) => {
       const partes = String(val || '').split(/[,;]+/);
@@ -476,25 +485,13 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         if (!mapa.has(clave)) mapa.set(clave, limpio);
       }
     };
-    coloresSeleccionados.forEach(agregar);
-    if (mostrandoInputColor && nuevoColorInput.trim()) {
-      agregar(nuevoColorInput);
+    (coloresPorProducto[prod] || []).forEach(agregar);
+    const inputPendiente = String(nuevoColorInputPorProducto[prod] || '').trim();
+    if (mostrandoInputColorPorProducto[prod] && inputPendiente) {
+      agregar(inputPendiente);
     }
     return Array.from(mapa.values());
-  }, [coloresSeleccionados, mostrandoInputColor, nuevoColorInput]);
-
-  const colorFinal = coloresFinales.join(', ');
-
-  useEffect(() => {
-    if (soloRosaRoja) {
-      setErrores((prev) => {
-        if (!prev.color) return prev;
-        const next = { ...prev };
-        delete next.color;
-        return next;
-      });
-    }
-  }, [soloRosaRoja]);
+  };
 
   const opcionesMotivoVisibles = useMemo(() => {
     const set = new Set<string>([...MOTIVOS_BASE_EP, ...motivosPersonalizados]);
@@ -506,10 +503,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       ? nuevoMotivoInput.trim()
       : motivoSeleccionado.trim();
 
-  const rosaColorActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa (Color)');
-  const rosaRojaActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa (Roja)');
+  const rosaActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa');
   const bouquetActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet');
-  const rosaTieneSeleccion = rosaColorActivo || rosaRojaActivo || bouquetActivo;
+  const rosaTieneSeleccion = rosaActivo || bouquetActivo;
   const rosaExpandido = rosaAbierto || rosaTieneSeleccion;
 
   const toggleRosaPrincipal = () => {
@@ -517,8 +513,25 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       setRosaAbierto(false);
       setProductosCantidades((prev) => {
         const next = { ...prev };
-        delete next['Rosa (Color)'];
-        delete next['Rosa (Roja)'];
+        delete next['Rosa'];
+        delete next['Bouquet'];
+        return next;
+      });
+      setColoresPorProducto((prev) => {
+        const next = { ...prev };
+        delete next['Rosa'];
+        delete next['Bouquet'];
+        return next;
+      });
+      setMostrandoInputColorPorProducto((prev) => {
+        const next = { ...prev };
+        delete next['Rosa'];
+        delete next['Bouquet'];
+        return next;
+      });
+      setNuevoColorInputPorProducto((prev) => {
+        const next = { ...prev };
+        delete next['Rosa'];
         delete next['Bouquet'];
         return next;
       });
@@ -526,9 +539,10 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         const next = { ...prev };
         delete next.producto;
         delete next.cantidad;
-        delete next['cant_Rosa (Color)'];
-        delete next['cant_Rosa (Roja)'];
+        delete next['cant_Rosa'];
         delete next['cant_Bouquet'];
+        delete next['color_Rosa'];
+        delete next['color_Bouquet'];
         return next;
       });
     } else {
@@ -542,6 +556,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   };
 
   const toggleProducto = (prod: string) => {
+    const estabaActivo = Object.prototype.hasOwnProperty.call(productosCantidades, prod);
     setProductosCantidades((prev) => {
       const next = { ...prev };
       if (Object.prototype.hasOwnProperty.call(next, prod)) {
@@ -551,11 +566,29 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       }
       return next;
     });
+    if (estabaActivo) {
+      setColoresPorProducto((prev) => {
+        const next = { ...prev };
+        delete next[prod];
+        return next;
+      });
+      setMostrandoInputColorPorProducto((prev) => {
+        const next = { ...prev };
+        delete next[prod];
+        return next;
+      });
+      setNuevoColorInputPorProducto((prev) => {
+        const next = { ...prev };
+        delete next[prod];
+        return next;
+      });
+    }
     setErrores((prev) => {
       const next = { ...prev };
       delete next.producto;
       delete next.cantidad;
       delete next[`cant_${prod}`];
+      delete next[`color_${prod}`];
       return next;
     });
   };
@@ -573,24 +606,42 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     });
   };
 
-  const toggleColor = (color: string) => {
+  const toggleColorProducto = (prod: string, color: string) => {
+    if (!productoRequiereColorEP(prod)) return;
     const clave = color.trim().toLowerCase();
-    setColoresSeleccionados((prev) => {
-      const existe = prev.some((c) => c.trim().toLowerCase() === clave);
-      if (existe) {
-        return prev.filter((c) => c.trim().toLowerCase() !== clave);
-      }
-      return [...prev, color];
+    const actuales = coloresPorProducto[prod] || [];
+    const existe = actuales.some((c) => c.trim().toLowerCase() === clave);
+
+    if (!existe && actuales.length >= MAX_COLORES_POR_PRODUCTO_EP) {
+      setErrores((prev) => ({
+        ...prev,
+        [`color_${prod}`]: `Solo puede seleccionar máximo ${MAX_COLORES_POR_PRODUCTO_EP} opciones de color para ${prod}.`,
+      }));
+      return;
+    }
+
+    setColoresPorProducto((prev) => {
+      const list = prev[prod] || [];
+      const yaExiste = list.some((c) => c.trim().toLowerCase() === clave);
+      const updated = yaExiste
+        ? list.filter((c) => c.trim().toLowerCase() !== clave)
+        : list.length >= MAX_COLORES_POR_PRODUCTO_EP
+        ? list
+        : [...list, color];
+      return { ...prev, [prod]: updated };
     });
+
     setErrores((prev) => {
       const next = { ...prev };
-      delete next.color;
+      delete next[`color_${prod}`];
       return next;
     });
   };
 
-  const handleAgregarColorPersonalizado = () => {
-    const partes = nuevoColorInput
+  const handleAgregarColorPersonalizado = (prod: string) => {
+    if (!productoRequiereColorEP(prod)) return;
+    const raw = String(nuevoColorInputPorProducto[prod] || '');
+    const partes = raw
       .split(/[,;]+/)
       .map((p) => p.trim())
       .filter(Boolean);
@@ -609,20 +660,28 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       setColoresPersonalizados((prev) => [...prev, ...nuevosPersonalizados]);
     }
 
-    setColoresSeleccionados((prev) => {
-      const next = [...prev];
-      for (const limpio of partes) {
-        if (!next.some((c) => c.trim().toLowerCase() === limpio.toLowerCase())) {
-          next.push(limpio);
-        }
+    const actuales = coloresPorProducto[prod] || [];
+    const nextList = [...actuales];
+    let excedioLimite = false;
+    for (const limpio of partes) {
+      if (nextList.some((c) => c.trim().toLowerCase() === limpio.toLowerCase())) continue;
+      if (nextList.length >= MAX_COLORES_POR_PRODUCTO_EP) {
+        excedioLimite = true;
+        break;
       }
-      return next;
-    });
-    setNuevoColorInput('');
-    setMostrandoInputColor(false);
+      nextList.push(limpio);
+    }
+
+    setColoresPorProducto((prev) => ({ ...prev, [prod]: nextList }));
+    setNuevoColorInputPorProducto((prev) => ({ ...prev, [prod]: '' }));
+    setMostrandoInputColorPorProducto((prev) => ({ ...prev, [prod]: false }));
     setErrores((prev) => {
       const next = { ...prev };
-      delete next.color;
+      if (excedioLimite) {
+        next[`color_${prod}`] = `El color se agregó a la lista, pero solo puede seleccionar máximo ${MAX_COLORES_POR_PRODUCTO_EP} colores por producto.`;
+      } else {
+        delete next[`color_${prod}`];
+      }
       return next;
     });
   };
@@ -653,7 +712,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
 
     if (productosSeleccionadosOrdenados.length === 0) {
       errs.producto = rosaAbierto
-        ? 'Seleccione Rosa (Color), Rosa (Roja) y/o Bouquet, o elija otro producto.'
+        ? 'Seleccione Rosa y/o Bouquet, o elija otro producto.'
         : 'Seleccione al menos un producto (Rosa, Clavel, Alstroemeria o Gypso).';
     } else {
       for (const prod of productosSeleccionadosOrdenados) {
@@ -665,11 +724,16 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
           errs[`cant_${prod}`] = `La cantidad máxima permitida por producto es de ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`;
           errs.cantidad = `La cantidad máxima permitida por producto es de ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`;
         }
-      }
-    }
 
-    if (!soloRosaRoja && !colorFinal) {
-      errs.color = 'Especifique el color que requiere.';
+        if (productoRequiereColorEP(prod)) {
+          const colsProd = getColoresFinalesProducto(prod);
+          if (colsProd.length === 0) {
+            errs[`color_${prod}`] = `Especifique al menos un color para ${prod} (máximo ${MAX_COLORES_POR_PRODUCTO_EP}).`;
+          } else if (colsProd.length > MAX_COLORES_POR_PRODUCTO_EP) {
+            errs[`color_${prod}`] = `Solo puede seleccionar máximo ${MAX_COLORES_POR_PRODUCTO_EP} opciones de color para ${prod}.`;
+          }
+        }
+      }
     }
 
     if (!motivoFinal) {
@@ -712,9 +776,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setCedulaManual('');
     setProductosCantidades({});
     setRosaAbierto(false);
-    setColoresSeleccionados([]);
-    setMostrandoInputColor(false);
-    setNuevoColorInput('');
+    setColoresPorProducto({});
+    setMostrandoInputColorPorProducto({});
+    setNuevoColorInputPorProducto({});
     setMotivoSeleccionado('');
     setMostrandoInputMotivo(false);
     setNuevoMotivoInput('');
@@ -745,19 +809,27 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setErrores({});
 
     try {
-      // Si había colores nuevos escritos sin haber presionado "Agregar", guardarlos
-      if (!soloRosaRoja && mostrandoInputColor && nuevoColorInput.trim()) {
-        const nuevos = nuevoColorInput
-          .split(/[,;]+/)
-          .map((p) => p.trim())
-          .filter(Boolean)
-          .filter(
-            (cLimpio) =>
-              !opcionesColorVisibles.some((c) => c.toLowerCase() === cLimpio.toLowerCase())
-          );
-        if (nuevos.length > 0) {
-          setColoresPersonalizados((prev) => [...prev, ...nuevos]);
+      // Si había colores nuevos escritos por producto sin haber presionado "Agregar", guardarlos
+      const nuevosColoresGlobal: string[] = [];
+      for (const prod of productosConColorSeleccionados) {
+        const inputVal = String(nuevoColorInputPorProducto[prod] || '').trim();
+        if (mostrandoInputColorPorProducto[prod] && inputVal) {
+          const partes = inputVal
+            .split(/[,;]+/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          for (const cLimpio of partes) {
+            const yaEnOpciones =
+              opcionesColorVisibles.some((c) => c.toLowerCase() === cLimpio.toLowerCase()) ||
+              nuevosColoresGlobal.some((c) => c.toLowerCase() === cLimpio.toLowerCase());
+            if (!yaEnOpciones) {
+              nuevosColoresGlobal.push(cLimpio);
+            }
+          }
         }
+      }
+      if (nuevosColoresGlobal.length > 0) {
+        setColoresPersonalizados((prev) => [...prev, ...nuevosColoresGlobal]);
       }
 
       // Si había un motivo nuevo escrito sin haber presionado "Agregar", guardarlo
@@ -774,30 +846,34 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         : parsearCorreosTexto(correoNotificadoManual).normalizado || correoNotificadoDefecto;
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
-      const colorAGuardar = soloRosaRoja ? '' : colorFinal;
 
-      const listaSolicitudes: EspecialPersonal[] = productosSeleccionadosOrdenados.map((prod, idx) => ({
-        id: `SEP-${year}-${String(siguienteNumeroId + idx).padStart(3, '0')}`,
-        fechaSolicitud,
-        cedula: cedulaEfectiva,
-        nombre: nombreBeneficiario,
-        sede: sedeBeneficiario,
-        producto: prod,
-        color: colorAGuardar,
-        cantidad: Math.min(
-          MAX_RAMOS_POR_PRODUCTO_EP,
-          Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1))
-        ),
-        motivo: motivoFinal,
-        semana: semanaStr,
-        fechaEntrega,
-        correoConfirmacion: correoPersonal,
-        observacion: '',
-        fotoCarta: '',
-        notificado: correoNotificadoFinal,
-        estado: ESTADO_INICIAL_EP,
-        creadoEn: Date.now() + idx,
-      }));
+      const listaSolicitudes: EspecialPersonal[] = productosSeleccionadosOrdenados.map((prod, idx) => {
+        const colorProd = productoRequiereColorEP(prod)
+          ? getColoresFinalesProducto(prod).slice(0, MAX_COLORES_POR_PRODUCTO_EP).join(', ')
+          : '';
+        return {
+          id: `SEP-${year}-${String(siguienteNumeroId + idx).padStart(3, '0')}`,
+          fechaSolicitud,
+          cedula: cedulaEfectiva,
+          nombre: nombreBeneficiario,
+          sede: sedeBeneficiario,
+          producto: prod,
+          color: colorProd,
+          cantidad: Math.min(
+            MAX_RAMOS_POR_PRODUCTO_EP,
+            Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1))
+          ),
+          motivo: motivoFinal,
+          semana: semanaStr,
+          fechaEntrega,
+          correoConfirmacion: correoPersonal,
+          observacion: '',
+          fotoCarta: '',
+          notificado: correoNotificadoFinal,
+          estado: ESTADO_INICIAL_EP,
+          creadoEn: Date.now() + idx,
+        };
+      });
 
       const res = await onGuardarEspecialPersonal(
         listaSolicitudes,
@@ -1076,6 +1152,12 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                       {primeraExitosa.cantidad} ramos
                     </span>
                   </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 shrink-0">Color:</span>
+                    <span className="font-bold text-[#0a2958] text-right">
+                      {primeraExitosa.color || '—'}
+                    </span>
+                  </div>
                 </>
               ) : (
                 <div className="pt-1 pb-1">
@@ -1086,21 +1168,25 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                     <table className="w-full text-[11px] text-left">
                       <thead className="bg-slate-100 text-slate-600 font-bold">
                         <tr>
-                          <th className="py-1.5 px-2.5">Id</th>
-                          <th className="py-1.5 px-2.5">Producto</th>
-                          <th className="py-1.5 px-2.5 text-right">Cantidad</th>
+                          <th className="py-1.5 px-2">Id</th>
+                          <th className="py-1.5 px-2">Producto</th>
+                          <th className="py-1.5 px-2">Color</th>
+                          <th className="py-1.5 px-2 text-right">Cant.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {solicitudesExitosas.map((item) => (
                           <tr key={item.id}>
-                            <td className="py-1.5 px-2.5 font-mono font-bold text-[#0a2958]">
+                            <td className="py-1.5 px-2 font-mono font-bold text-[#0a2958] whitespace-nowrap">
                               {item.id}
                             </td>
-                            <td className="py-1.5 px-2.5 font-semibold text-slate-800">
+                            <td className="py-1.5 px-2 font-semibold text-slate-800">
                               {item.producto}
                             </td>
-                            <td className="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold text-[#0a2958]">
+                            <td className="py-1.5 px-2 font-semibold text-[#0a2958]">
+                              {item.color || '—'}
+                            </td>
+                            <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-[#0a2958]">
                               {item.cantidad}
                             </td>
                           </tr>
@@ -1108,10 +1194,10 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                       </tbody>
                       <tfoot className="bg-slate-50 border-t border-slate-200 font-extrabold text-[#0a2958]">
                         <tr>
-                          <td colSpan={2} className="py-1.5 px-2.5">
+                          <td colSpan={3} className="py-1.5 px-2">
                             Total ramos ({solicitudesExitosas.length} registros)
                           </td>
-                          <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
+                          <td className="py-1.5 px-2 text-right font-mono tabular-nums">
                             {totalExitosaRamos}
                           </td>
                         </tr>
@@ -1120,13 +1206,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   </div>
                 </div>
               )}
-
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 shrink-0">Color:</span>
-                <span className="font-bold text-[#0a2958] text-right">
-                  {primeraExitosa.color || '—'}
-                </span>
-              </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Motivo:</span>
                 <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
@@ -1456,7 +1535,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 </span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-                {/* Tarjeta Rosa con subopciones Rosa (Color), Rosa (Roja) y Bouquet */}
+                {/* Tarjeta Rosa con subopciones Rosa y Bouquet */}
                 <div
                   className={`rounded-xl border p-3 transition ${
                     rosaExpandido
@@ -1647,115 +1726,168 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               )}
             </div>
 
-            {/* Color después de Producto (selección múltiple; oculto si solo selecciona Rosa Roja) */}
-            {!soloRosaRoja && (
-              <div className="pt-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
+            {/* Color por producto (oculto si no hay productos seleccionados o si solo selecciona Bouquet) */}
+            {productosConColorSeleccionados.length > 0 && (
+              <div className="pt-1 space-y-3">
+                <div>
                   <label className="block text-xs font-bold text-slate-700">
-                    Color <span className="text-[#E60000]">*</span>
+                    Color por producto <span className="text-[#E60000]">*</span>
                   </label>
-                  {coloresFinales.length > 0 && (
-                    <span className="text-[11px] font-bold text-[#0a2958]">
-                      {coloresFinales.length === 1
-                        ? `1 seleccionado: ${colorFinal}`
-                        : `${coloresFinales.length} seleccionados: ${colorFinal}`}
-                    </span>
-                  )}
+                  <p className="text-[11px] text-slate-600 font-medium">
+                    Seleccione hasta {MAX_COLORES_POR_PRODUCTO_EP} opciones de color por cada producto (incluye Rojo; Bouquet no requiere color).
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-600 font-medium mb-2">
-                  Especifique el color que requiere. Puede seleccionar uno o varios colores.
-                </p>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {opcionesColorVisibles.map((col) => {
-                    const activo = coloresSeleccionados.some(
-                      (c) => c.trim().toLowerCase() === col.trim().toLowerCase()
-                    );
+                <div className="space-y-3">
+                  {productosConColorSeleccionados.map((prod) => {
+                    const coloresSeleccionadosProd = coloresPorProducto[prod] || [];
+                    const coloresFinalesProd = getColoresFinalesProducto(prod);
+                    const limiteAlcanzado =
+                      coloresSeleccionadosProd.length >= MAX_COLORES_POR_PRODUCTO_EP;
+                    const errColorProd = errores[`color_${prod}`];
+                    const mostrandoInputProd = !!mostrandoInputColorPorProducto[prod];
+                    const nuevoInputProd = nuevoColorInputPorProducto[prod] || '';
+
                     return (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => toggleColor(col)}
-                        aria-pressed={activo}
-                        className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-                          activo
-                            ? 'border-[#0a2958] bg-[#0a2958]/5 text-[#0a2958] ring-2 ring-[#0a2958]/10'
-                            : errores.color
-                            ? 'border-rose-300 bg-rose-50/30 text-slate-700 hover:border-[#0a2958]/50'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-[#0a2958]/50 hover:bg-slate-50'
+                      <div
+                        key={`color-block-${prod}`}
+                        className={`rounded-xl border p-4 transition ${
+                          errColorProd
+                            ? 'border-rose-300 bg-rose-50/30'
+                            : 'border-slate-200 bg-slate-50/60'
                         }`}
                       >
-                        <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border transition shrink-0 ${
-                            activo
-                              ? 'bg-[#0a2958] border-[#0a2958] text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {activo && <Check className="w-3 h-3" />}
-                        </span>
-                        <span>{col}</span>
-                      </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-[#0a2958]">
+                              Color · {prod} <span className="text-[#E60000]">*</span>
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                limiteAlcanzado
+                                  ? 'bg-[#0a2958]/10 text-[#0a2958] border-[#0a2958]/20'
+                                  : 'bg-white text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {coloresSeleccionadosProd.length}/{MAX_COLORES_POR_PRODUCTO_EP} máx.
+                            </span>
+                          </div>
+                          {coloresFinalesProd.length > 0 && (
+                            <span className="text-[11px] font-bold text-[#0a2958]">
+                              Seleccionado: {coloresFinalesProd.join(', ')}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {opcionesColorVisibles.map((col) => {
+                            const activo = coloresSeleccionadosProd.some(
+                              (c) => c.trim().toLowerCase() === col.trim().toLowerCase()
+                            );
+                            const deshabilitado = !activo && limiteAlcanzado;
+                            return (
+                              <button
+                                key={`${prod}-${col}`}
+                                type="button"
+                                disabled={deshabilitado}
+                                onClick={() => toggleColorProducto(prod, col)}
+                                aria-pressed={activo}
+                                className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition ${
+                                  activo
+                                    ? 'border-[#0a2958] bg-[#0a2958]/5 text-[#0a2958] ring-2 ring-[#0a2958]/10 cursor-pointer'
+                                    : deshabilitado
+                                    ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                    : errColorProd
+                                    ? 'border-rose-300 bg-white text-slate-700 hover:border-[#0a2958]/50 cursor-pointer'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0a2958]/50 hover:bg-slate-50 cursor-pointer'
+                                }`}
+                              >
+                                <span
+                                  className={`w-4 h-4 rounded flex items-center justify-center border transition shrink-0 ${
+                                    activo
+                                      ? 'bg-[#0a2958] border-[#0a2958] text-white'
+                                      : deshabilitado
+                                      ? 'border-slate-300 bg-slate-100'
+                                      : 'border-slate-300 bg-white'
+                                  }`}
+                                >
+                                  {activo && <Check className="w-3 h-3" />}
+                                </span>
+                                <span>{col}</span>
+                              </button>
+                            );
+                          })}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMostrandoInputColorPorProducto((prev) => ({
+                                ...prev,
+                                [prod]: !prev[prod],
+                              }));
+                              setErrores((prev) => {
+                                const next = { ...prev };
+                                delete next[`color_${prod}`];
+                                return next;
+                              });
+                            }}
+                            aria-expanded={mostrandoInputProd}
+                            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                              mostrandoInputProd
+                                ? 'bg-[#E60000]/10 text-[#E60000] border-[#E60000]/40'
+                                : 'bg-white text-slate-700 border-slate-300 border-dashed hover:border-[#0a2958] hover:text-[#0a2958]'
+                            }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Agregar otro</span>
+                          </button>
+                        </div>
+
+                        {mostrandoInputProd && (
+                          <div className="flex gap-2 pt-2.5 max-w-md">
+                            <input
+                              type="text"
+                              value={nuevoInputProd}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setNuevoColorInputPorProducto((prev) => ({
+                                  ...prev,
+                                  [prod]: val,
+                                }));
+                                setErrores((prev) => {
+                                  const next = { ...prev };
+                                  delete next[`color_${prod}`];
+                                  return next;
+                                });
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAgregarColorPersonalizado(prod);
+                                }
+                              }}
+                              placeholder={`Escriba el color para ${prod}…`}
+                              className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:border-[#0a2958] outline-hidden font-medium"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAgregarColorPersonalizado(prod)}
+                              className="px-3.5 py-2 rounded-xl bg-[#0a2958] text-white text-xs font-bold hover:bg-[#0d346e] cursor-pointer shrink-0"
+                            >
+                              Agregar
+                            </button>
+                          </div>
+                        )}
+
+                        {errColorProd && (
+                          <p className="text-[11px] text-[#E60000] font-semibold mt-1.5">
+                            {errColorProd}
+                          </p>
+                        )}
+                      </div>
                     );
                   })}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMostrandoInputColor((prev) => !prev);
-                      setErrores((prev) => {
-                        const next = { ...prev };
-                        delete next.color;
-                        return next;
-                      });
-                    }}
-                    aria-expanded={mostrandoInputColor}
-                    className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                      mostrandoInputColor
-                        ? 'bg-[#E60000]/10 text-[#E60000] border-[#E60000]/40'
-                        : 'bg-slate-50 text-slate-700 border-slate-300 border-dashed hover:border-[#0a2958] hover:text-[#0a2958]'
-                    }`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Agregar otro</span>
-                  </button>
                 </div>
-
-                {mostrandoInputColor && (
-                  <div className="flex gap-2 pt-2.5 max-w-md">
-                    <input
-                      type="text"
-                      value={nuevoColorInput}
-                      onChange={(e) => {
-                        setNuevoColorInput(e.target.value);
-                        setErrores((prev) => {
-                          const next = { ...prev };
-                          delete next.color;
-                          return next;
-                        });
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAgregarColorPersonalizado();
-                        }
-                      }}
-                      placeholder="Escriba el color requerido…"
-                      className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-[#0a2958] outline-hidden font-medium"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAgregarColorPersonalizado}
-                      className="px-3.5 py-2 rounded-xl bg-[#0a2958] text-white text-xs font-bold hover:bg-[#0d346e] cursor-pointer shrink-0"
-                    >
-                      Agregar
-                    </button>
-                  </div>
-                )}
-
-                {errores.color && (
-                  <p className="text-[11px] text-[#E60000] font-semibold mt-1.5">{errores.color}</p>
-                )}
               </div>
             )}
           </div>

@@ -406,7 +406,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                 : cat === 'Clavel'
                 ? 'de 20 disp.'
                 : cat === 'Gypso'
-                ? 'de 20 disp.'
+                ? 'de 10 disp.'
                 : cat === 'Alstroemeria'
                 ? 'de 30 disp.'
                 : 'comparte 20 disp.';

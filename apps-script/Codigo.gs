@@ -1013,15 +1013,17 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
     totalRamos += cant;
     ids.push(String(it.id || ""));
     var bgFila = (i % 2 === 0) ? "#ffffff" : "#f8fafc";
+    var colorFila = String(it.color || "").trim() || "—";
 
     filasHtml +=
       "<tr style=\"background-color:" + bgFila + ";\">" +
         "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#0a2958;white-space:nowrap;\">" + escapeHtml(it.id) + "</td>" +
         "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#1e293b;\">" + escapeHtml(it.producto) + "</td>" +
+        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#0a2958;\">" + escapeHtml(colorFila) + "</td>" +
         "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:13px;font-weight:700;color:#0a2958;text-align:right;white-space:nowrap;\">" + cant + " ramos</td>" +
       "</tr>";
 
-    filasTexto += "  - " + String(it.id || "") + " | " + String(it.producto || "") + ": " + cant + " ramos\n";
+    filasTexto += "  - " + String(it.id || "") + " | " + String(it.producto || "") + (colorFila !== "—" ? (" (" + colorFila + ")") : "") + ": " + cant + " ramos\n";
   }
 
   var idsTexto = ids.join(", ");
@@ -1029,7 +1031,6 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
   var estadoTexto = String(primera.estado || "Pendiente Aprobación").trim();
   var correoConfTexto = String(primera.correoConfirmacion || correoConfirmacionParam || "").trim();
   var notificadoTexto = String(primera.notificado || emailDisplay).trim();
-  var colorTexto = String(primera.color || "").trim();
   var fotoUrl = String(primera.fotoCarta || "").trim();
   var fotoEsUrlWeb = fotoUrl.indexOf("http") === 0;
   var fotoHtml = fotoEsUrlWeb
@@ -1072,7 +1073,6 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
     "Cédula: " + String(primera.cedula || "") + "\n" +
     "Sede: " + String(primera.sede || "") + "\n" +
     "Motivo: " + String(primera.motivo || "") + "\n" +
-    (colorTexto ? ("Color: " + colorTexto + "\n") : "") +
     "Semana: " + semanaTexto + "\n" +
     "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\n" +
     "Correo de confirmación: " + correoConfTexto + "\n" +
@@ -1154,12 +1154,6 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo</td>" +
                   "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.motivo || "—") + "</td>" +
                 "</tr>" +
-                (colorTexto ? (
-                  "<tr>" +
-                    "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Color</td>" +
-                    "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(colorTexto) + "</td>" +
-                  "</tr>"
-                ) : "") +
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Correo de confirmación</td>" +
                   "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;word-break:break-word;\">" + escapeHtml(correoConfTexto) + "</td>" +
@@ -1188,13 +1182,14 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
                   "<tr style=\"background-color:#0a2958;color:#ffffff;\">" +
                     "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Id</th>" +
                     "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Producto</th>" +
+                    "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Color</th>" +
                     "<th align=\"right\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Cantidad</th>" +
                   "</tr>" +
                 "</thead>" +
                 "<tbody>" + filasHtml + "</tbody>" +
                 "<tfoot>" +
                   "<tr style=\"background-color:#f1f5f9;\">" +
-                    "<td colspan=\"2\" style=\"padding:10px 12px;font-size:12px;font-weight:800;color:#0a2958;\">Total general (" + lista.length + (lista.length === 1 ? " producto" : " productos") + ")</td>" +
+                    "<td colspan=\"3\" style=\"padding:10px 12px;font-size:12px;font-weight:800;color:#0a2958;\">Total general (" + lista.length + (lista.length === 1 ? " producto" : " productos") + ")</td>" +
                     "<td style=\"padding:10px 12px;font-family:'Courier New',monospace;font-size:13px;font-weight:800;color:#E60000;text-align:right;\">" + totalRamos + " ramos</td>" +
                   "</tr>" +
                 "</tfoot>" +

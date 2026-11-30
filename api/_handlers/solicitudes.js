@@ -32,7 +32,7 @@ const CUPOS_PRODUCTO = {
   bouquet: 5, // Bouquet total entre las 3 sedes
   clavel: 20, // Clavel total entre las 3 sedes
   alstroemeria: 30, // Alstroemeria total entre las 3 sedes
-  gypso: 20, // Gypso total entre las 3 sedes (Sede MG)
+  gypso: 10, // Gypso total entre las 3 sedes (Sede MG)
 };
 
 function categoriaCuotaProducto(producto, tipoProducto) {

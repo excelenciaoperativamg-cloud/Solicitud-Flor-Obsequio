@@ -53,8 +53,7 @@ function claveOcasionSolicitudEP(s) {
   const fEnt = String(s?.fechaEntrega || '').trim();
   const mot = normalizarTextoComp(s?.motivo);
   const corr = String(s?.correoConfirmacion || '').trim().toLowerCase();
-  const col = normalizarTextoComp(s?.color);
-  const compuesto = [fSol, fEnt, mot, corr, col].join('|');
+  const compuesto = [fSol, fEnt, mot, corr].join('|');
   return compuesto.replace(/\|/g, '') ? compuesto : String(s?.id || Math.random());
 }
 
@@ -472,9 +471,7 @@ export default async function handler(req, res) {
         }
       }
 
-      const esSoloRosaRoja =
-        itemsInput.length === 1 &&
-        normalizarTextoComp(itemsInput[0]?.producto) === 'ROSA (ROJA)';
+      const MAX_COLORES_POR_PRODUCTO_EP = 2;
 
       for (const item of itemsInput) {
         if (
@@ -505,10 +502,30 @@ export default async function handler(req, res) {
           });
         }
 
-        if (!esSoloRosaRoja && !String(item.color || '').trim()) {
+        const prodNorm = normalizarTextoComp(item.producto);
+        const esBouquet = prodNorm === 'BOUQUET';
+        const coloresParseados = [];
+        const vistosCol = new Set();
+        for (const parte of String(item.color || '').split(/[,;]+/)) {
+          const limpio = parte.trim();
+          if (!limpio) continue;
+          const k = limpio.toLowerCase();
+          if (!vistosCol.has(k)) {
+            vistosCol.add(k);
+            coloresParseados.push(limpio);
+          }
+        }
+
+        if (!esBouquet && coloresParseados.length === 0) {
           return res.status(400).json({
             success: false,
-            error: 'Especifique el color que requiere.',
+            error: `Especifique el color que requiere para ${item.producto}.`,
+          });
+        }
+        if (!esBouquet && coloresParseados.length > MAX_COLORES_POR_PRODUCTO_EP) {
+          return res.status(400).json({
+            success: false,
+            error: `Solo se permiten máximo ${MAX_COLORES_POR_PRODUCTO_EP} opciones de color para ${item.producto}.`,
           });
         }
 
@@ -673,6 +690,24 @@ export default async function handler(req, res) {
         const notificadoFinal = rawCorreo;
         const estadoFinal = String(item.estado || ESTADO_INICIAL_EP).trim() || ESTADO_INICIAL_EP;
 
+        const esBouquetItem = normalizarTextoComp(item.producto) === 'BOUQUET';
+        const coloresItemList = [];
+        const vistosItemCol = new Set();
+        if (!esBouquetItem) {
+          for (const parte of String(item.color || '').split(/[,;]+/)) {
+            const limpio = parte.trim();
+            if (!limpio) continue;
+            const k = limpio.toLowerCase();
+            if (!vistosItemCol.has(k)) {
+              vistosItemCol.add(k);
+              coloresItemList.push(limpio);
+            }
+          }
+        }
+        const colorNormalizadoItem = esBouquetItem
+          ? ''
+          : coloresItemList.slice(0, MAX_COLORES_POR_PRODUCTO_EP).join(', ');
+
         const payload = {
           action: 'registrar_especial_personal',
           hoja: 'Especiales Personal',
@@ -682,7 +717,7 @@ export default async function handler(req, res) {
           nombre: String(item.nombre).trim(),
           sede: String(item.sede).trim(),
           producto: String(item.producto).trim(),
-          color: String(item.color || '').trim(),
+          color: colorNormalizadoItem,
           cantidad: cantidadNum,
           motivo: String(item.motivo).trim(),
           semana: String(item.semana || '').match(/(\d+)/)?.[1] || String(item.semana || '').trim(),
