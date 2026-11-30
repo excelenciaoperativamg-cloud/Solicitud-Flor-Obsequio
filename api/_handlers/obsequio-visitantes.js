@@ -61,6 +61,16 @@ function normalizarEstadoGeneral(estadoRaw) {
   return null;
 }
 
+function normalizarHoraEntrega(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  const hhmm = txt.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (hhmm) {
+    return `${String(hhmm[1]).padStart(2, '0')}:${hhmm[2]}`;
+  }
+  return txt;
+}
+
 function normalizarObsequioVisitante(s) {
   const cantidadNum = Number(s?.cantidad);
   const semanaStr = String(s?.semana || '').match(/(\d+)/)?.[1] || String(s?.semana || '').trim();
@@ -87,6 +97,7 @@ function normalizarObsequioVisitante(s) {
     empresa: String(s?.empresa || '').trim(),
     semana: semanaStr,
     fechaEntrega: String(s?.fechaEntrega || '').trim(),
+    horaEntrega: normalizarHoraEntrega(s?.horaEntrega),
     observacion: String(s?.observacion || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
@@ -362,6 +373,7 @@ export default async function handler(req, res) {
         const empresaItem = String(item?.empresa || '').trim();
         const fechaSolItem = String(item?.fechaSolicitud || '').trim() || getTodayStr();
         const fechaEntItem = String(item?.fechaEntrega || '').trim();
+        const horaEntItem = normalizarHoraEntrega(item?.horaEntrega);
         if (
           !item ||
           !item.codigo ||
@@ -370,7 +382,8 @@ export default async function handler(req, res) {
           !prodItem ||
           !visitanteItem ||
           !empresaItem ||
-          !fechaEntItem
+          !fechaEntItem ||
+          !horaEntItem
         ) {
           return res.status(400).json({
             success: false,
@@ -457,6 +470,7 @@ export default async function handler(req, res) {
           empresa: String(item.empresa).trim(),
           semana: String(item.semana || '').match(/(\d+)/)?.[1] || String(item.semana || '').trim(),
           fechaEntrega: String(item.fechaEntrega).trim(),
+          horaEntrega: normalizarHoraEntrega(item.horaEntrega),
           observacion: String(item.observacion || '').trim(),
           notificado: notificadoFinal,
           estado: estadoFinal,

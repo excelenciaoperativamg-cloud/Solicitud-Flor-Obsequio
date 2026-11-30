@@ -81,6 +81,23 @@ const MOTIVOS_BASE_INT_EXT = [
 const ESTADO_INICIAL_INT_EXT: EstadoSolicitudGeneral = 'Pendiente Aprobación';
 const EMAIL_ITEM_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function normalizarCorreoIndividual(raw: string): {
+  correo: string;
+  valido: boolean;
+  tieneMultiples: boolean;
+} {
+  const limpio = String(raw || '').trim();
+  if (!limpio) {
+    return { correo: '', valido: false, tieneMultiples: false };
+  }
+  const tieneMultiples = /[,;\s]/.test(limpio);
+  return {
+    correo: limpio,
+    valido: !tieneMultiples && EMAIL_ITEM_REGEX.test(limpio),
+    tieneMultiples,
+  };
+}
+
 function normalizarTextoEstado(raw?: string): string {
   return String(raw || '')
     .toUpperCase()
@@ -202,6 +219,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   const [horaEntrega, setHoraEntrega] = useState('');
   const [correoNotificacion, setCorreoNotificacion] = useState('');
   const [observacion, setObservacion] = useState('');
+  const [correoConfirmacion, setCorreoConfirmacion] = useState('');
 
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -332,6 +350,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     setHoraEntrega('');
     setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
     setObservacion('');
+    setCorreoConfirmacion('');
     setErrores({});
   };
 
@@ -372,6 +391,16 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
       }
     }
 
+    const parsedCorreoConfirmacion = normalizarCorreoIndividual(correoConfirmacion);
+    if (!parsedCorreoConfirmacion.correo) {
+      nuevos.correoConfirmacion =
+        'Ingrese un Correo de confirmación para recibir la respuesta de Solicitud.';
+    } else if (!parsedCorreoConfirmacion.valido) {
+      nuevos.correoConfirmacion = parsedCorreoConfirmacion.tieneMultiples
+        ? 'Ingrese únicamente un correo electrónico en Correo de confirmación (sin comas ni espacios).'
+        : 'Ingrese un Correo de confirmación válido (ej. micorreo@gmail.com).';
+    }
+
     setErrores(nuevos);
     return Object.keys(nuevos).length === 0;
   };
@@ -402,6 +431,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
       : parsearListaCorreos(correoNotificacion).normalizado;
 
     const productoUnico = productosSeleccionadosOrdenados[0];
+    const correoConfirmacionLimpio = normalizarCorreoIndividual(correoConfirmacion).correo;
     const registrosAEnviar: SolicitudIntExt[] = [
       {
         id: `SIE-${year}-${String(siguienteNumeroId).padStart(3, '0')}`,
@@ -416,6 +446,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         fechaEntrega,
         horaEntrega,
         observacion: observacion.trim(),
+        correoConfirmacion: correoConfirmacionLimpio,
         notificado: correoDestino || 'Registrada',
         estado: ESTADO_INICIAL_INT_EXT,
         creadoEn: ahora,
@@ -513,6 +544,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         s.motivo.toLowerCase().includes(q) ||
         (s.horaEntrega || '').toLowerCase().includes(q) ||
         s.observacion.toLowerCase().includes(q) ||
+        (s.correoConfirmacion || '').toLowerCase().includes(q) ||
         (semNum > 0 && `semana ${semNum}`.includes(q)) ||
         obtenerEstadoRealIntExt(s).toLowerCase().includes(q) ||
         obtenerNotificadoRealIntExt(s).toLowerCase().includes(q);
@@ -547,6 +579,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
       'Fecha Entrega': s.fechaEntrega,
       'Hora Entrega': s.horaEntrega || '',
       Observación: s.observacion,
+      'Correo de confirmación': s.correoConfirmacion || '',
       Estado: obtenerEstadoRealIntExt(s),
       Notificado: obtenerNotificadoRealIntExt(s),
     }));
@@ -772,6 +805,14 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <div className="pt-2 border-t border-slate-200">
                   <span className="text-slate-500 block mb-0.5">Observación:</span>
                   <p className="text-slate-800 font-medium">{primeraExitosa.observacion}</p>
+                </div>
+              )}
+              {primeraExitosa.correoConfirmacion && (
+                <div className="flex justify-between gap-3 pt-2 border-t border-slate-200">
+                  <span className="text-slate-500 shrink-0">Correo de confirmación:</span>
+                  <span className="font-bold text-[#0a2958] break-all text-right">
+                    {primeraExitosa.correoConfirmacion}
+                  </span>
                 </div>
               )}
             </div>
@@ -1270,6 +1311,46 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:border-[#0a2958] outline-hidden font-medium resize-y"
               />
             </div>
+
+            <div>
+              <label
+                htmlFor="int-ext-correo-confirmacion"
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
+                <span>Correo de confirmación</span>
+                <span className="text-[#E60000]">*</span>
+              </label>
+              <input
+                id="int-ext-correo-confirmacion"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={correoConfirmacion}
+                onChange={(e) => {
+                  setCorreoConfirmacion(e.target.value);
+                  setErrores((prev) => {
+                    const next = { ...prev };
+                    delete next.correoConfirmacion;
+                    return next;
+                  });
+                }}
+                placeholder="Ej. micorreo@gmail.com"
+                className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
+                  errores.correoConfirmacion
+                    ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                    : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                }`}
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Ingrese un Correo de confirmación para recibir la respuesta de Solicitud.
+              </p>
+              {errores.correoConfirmacion && (
+                <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                  {errores.correoConfirmacion}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -1476,6 +1557,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <th className="py-2.5 px-3">Fecha Entrega</th>
                 <th className="py-2.5 px-3">Hora Entrega</th>
                 <th className="py-2.5 px-3">Observación</th>
+                <th className="py-2.5 px-3">Correo de confirmación</th>
                 <th className="py-2.5 px-3">Estado</th>
                 <th className="py-2.5 px-3">Notificado</th>
               </tr>
@@ -1483,7 +1565,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-8 text-center text-slate-400">
+                  <td colSpan={15} className="py-8 text-center text-slate-400">
                     {solicitudesIntExt.length === 0
                       ? 'No hay registros en Especiales Empresa todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -1511,6 +1593,9 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                       <td className="py-2.5 px-3 font-mono whitespace-nowrap">{s.horaEntrega || '—'}</td>
                       <td className="py-2.5 px-3 max-w-xs truncate" title={s.observacion}>
                         {s.observacion || '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[#0a2958] max-w-[200px] truncate" title={s.correoConfirmacion || ''}>
+                        {s.correoConfirmacion || '—'}
                       </td>
                       <td
                         className={`py-2.5 px-3 whitespace-nowrap font-bold ${

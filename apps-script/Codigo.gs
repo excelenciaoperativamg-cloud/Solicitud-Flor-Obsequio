@@ -404,6 +404,7 @@ function leerSolicitudesIntExt(ss) {
       fechaEntrega: String(fechaEntrega || ""),
       horaEntrega: String(horaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"]) || ""),
+      correoConfirmacion: String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACIÓN", "CORREO CONFIRMACION", "CONFIRMACIÓN", "CONFIRMACION", "CORREO"]) || ""),
       fotoCarta: String(cel(["FOTO CARTA", "CARTA", "FOTO"]) || ""),
       notificado: notificadoVal,
       estado: estadoVal,
@@ -609,6 +610,10 @@ function leerObsequioVisitantes(ss) {
     if (fechaEntrega instanceof Date) {
       fechaEntrega = Utilities.formatDate(fechaEntrega, Session.getScriptTimeZone(), "yyyy-MM-dd");
     }
+    var horaEntrega = cel(["HORA ENTREGA", "HORA DE ENTREGA", "HORA"], ["HORA"]);
+    if (horaEntrega instanceof Date) {
+      horaEntrega = Utilities.formatDate(horaEntrega, Session.getScriptTimeZone(), "HH:mm");
+    }
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
@@ -632,6 +637,7 @@ function leerObsequioVisitantes(ss) {
       empresa: String(cel(["EMPRESA", "EMPRESA VISITANTE"], ["EMPRESA"]) || ""),
       semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
+      horaEntrega: String(horaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"], ["OBSERVACI"]) || ""),
       notificado: notificadoValOv,
       estado: estadoValOv,
@@ -781,6 +787,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
   }
   var semanaTexto = primera.semana ? ("Semana " + primera.semana) : "—";
   var obsTexto = String(primera.observacion || "").trim();
+  var correoConfTexto = String(primera.correoConfirmacion || "").trim();
   var notificadoTexto = String(primera.notificado || emailDisplay).trim();
 
   var inlineImagesObj = {};
@@ -822,7 +829,8 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
     "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\n" +
     "Hora de Entrega: " + String(primera.horaEntrega || "—") + "\n" +
     "Notificado a: " + notificadoTexto + "\n" +
-    "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\n\n" +
+    "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\n" +
+    "Correo de confirmación: " + (correoConfTexto || "—") + "\n\n" +
     "PRODUCTOS SOLICITADOS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\n" +
     filasTexto + "\n" +
     "Sistema Flor de Obsequio • Notificación automática.\n";
@@ -898,6 +906,10 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo</td>" +
                   "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.motivo || "—") + "</td>" +
+                "</tr>" +
+                "<tr>" +
+                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Correo de confirmación</td>" +
+                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;word-break:break-word;\">" + escapeHtml(correoConfTexto || "—") + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;\">Notificado</td>" +
@@ -1789,6 +1801,7 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items) {
     "Motivo: " + motivoTexto + "\n" +
     "Semana: " + semanaTexto + "\n" +
     "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\n" +
+    "Hora de Entrega: " + String(primera.horaEntrega || "—") + "\n" +
     "Notificado a: " + notificadoTexto + "\n" +
     "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\n\n" +
     "PRODUCTOS SOLICITADOS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\n" +
@@ -1848,6 +1861,10 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items) {
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Fecha de Entrega</td>" +
                   "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.fechaEntrega || "—") + "</td>" +
+                "</tr>" +
+                "<tr>" +
+                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Hora de Entrega</td>" +
+                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;font-family:'Courier New',monospace;\">" + escapeHtml(primera.horaEntrega || "—") + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Registrado por</td>" +
@@ -2079,13 +2096,13 @@ function asegurarColumnaEstadoAntesDeNotificado_(sheet, headers) {
 
 /**
  * Escribe una fila en la hoja Especiales Empresa:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Foto Carta | Estado | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Correo de confirmación | Foto Carta | Estado | Notificado
  */
 function escribirSolicitudIntExt(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Foto Carta", "Estado", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Correo de confirmación", "Foto Carta", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2135,6 +2152,32 @@ function escribirSolicitudIntExt(sheet, data) {
       headers.push("Foto Carta");
     }
 
+    var tieneColCorreoConf = false;
+    var idxObsCol = -1;
+    for (var hcc = 0; hcc < headers.length; hcc++) {
+      var hCcCheck = String(headers[hcc] || "").toUpperCase();
+      if (hCcCheck.indexOf("CORREO") !== -1 || hCcCheck.indexOf("CONFIRMACI") !== -1) tieneColCorreoConf = true;
+      if (hCcCheck.indexOf("OBSERVACI") !== -1 && idxObsCol < 0) idxObsCol = hcc;
+    }
+    if (!tieneColCorreoConf) {
+      if (idxObsCol >= 0) {
+        sheet.insertColumnAfter(idxObsCol + 1);
+        sheet.getRange(1, idxObsCol + 2)
+          .setValue("Correo de confirmación")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.splice(idxObsCol + 1, 0, "Correo de confirmación");
+      } else {
+        sheet.getRange(1, headers.length + 1)
+          .setValue("Correo de confirmación")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.push("Correo de confirmación");
+      }
+    }
+
     headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
   }
 
@@ -2164,6 +2207,7 @@ function escribirSolicitudIntExt(sheet, data) {
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "";
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
+    if (h.indexOf("CORREO") !== -1 || h.indexOf("CONFIRMACI") !== -1) return data.correoConfirmacion || "";
     if (h.indexOf("CARTA") !== -1 || h.indexOf("FOTO") !== -1) return data.fotoCarta || "";
     if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
     if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
@@ -2507,13 +2551,13 @@ function escribirIngresoSeleccion(sheet, data) {
 
 /**
  * Escribe una fila en la hoja Obsequio Visitantes:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Empresa | Semana | Fecha Entrega | Observación | Estado | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Empresa | Semana | Fecha Entrega | Hora Entrega | Observación | Estado | Notificado
  */
 function escribirObsequioVisitante(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Empresa", "Semana", "Fecha Entrega", "Observación", "Estado", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Empresa", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2522,10 +2566,14 @@ function escribirObsequioVisitante(sheet, data) {
   } else {
     var tieneColEmpresa = false;
     var idxVisitanteCol = -1;
+    var tieneColHora = false;
+    var idxFechaEntregaCol = -1;
     for (var hc = 0; hc < headers.length; hc++) {
       var hUpper = String(headers[hc] || "").toUpperCase();
       if (hUpper.indexOf("EMPRESA") !== -1) tieneColEmpresa = true;
       if (hUpper.indexOf("VISITANTE") !== -1) idxVisitanteCol = hc;
+      if (hUpper.indexOf("HORA") !== -1) tieneColHora = true;
+      if (hUpper.indexOf("ENTREGA") !== -1 && hUpper.indexOf("HORA") === -1) idxFechaEntregaCol = hc;
     }
     if (!tieneColEmpresa) {
       if (idxVisitanteCol >= 0) {
@@ -2536,6 +2584,7 @@ function escribirObsequioVisitante(sheet, data) {
           .setBackground("#0a2958")
           .setFontColor("#ffffff");
         headers.splice(idxVisitanteCol + 1, 0, "Empresa");
+        if (idxFechaEntregaCol > idxVisitanteCol) idxFechaEntregaCol += 1;
       } else {
         sheet.getRange(1, headers.length + 1)
           .setValue("Empresa")
@@ -2543,6 +2592,24 @@ function escribirObsequioVisitante(sheet, data) {
           .setBackground("#0a2958")
           .setFontColor("#ffffff");
         headers.push("Empresa");
+      }
+    }
+    if (!tieneColHora) {
+      if (idxFechaEntregaCol >= 0) {
+        sheet.insertColumnAfter(idxFechaEntregaCol + 1);
+        sheet.getRange(1, idxFechaEntregaCol + 2)
+          .setValue("Hora Entrega")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.splice(idxFechaEntregaCol + 1, 0, "Hora Entrega");
+      } else {
+        sheet.getRange(1, headers.length + 1)
+          .setValue("Hora Entrega")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.push("Hora Entrega");
       }
     }
     headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
@@ -2554,7 +2621,8 @@ function escribirObsequioVisitante(sheet, data) {
   function valorParaHeader(headerRaw) {
     var h = String(headerRaw || "").toUpperCase().replace(/\s+/g, " ").trim();
     if (h === "ID" || h === "ID.") return data.id || ("OV-" + new Date().getTime());
-    if (h.indexOf("ENTREGA") !== -1) return data.fechaEntrega || "";
+    if (h.indexOf("HORA") !== -1) return data.horaEntrega || "";
+    if (h === "FECHA ENTREGA" || (h.indexOf("ENTREGA") !== -1 && h.indexOf("HORA") === -1)) return data.fechaEntrega || "";
     if (h.indexOf("SOLICITUD") !== -1 || h === "FECHA") return data.fechaSolicitud || "";
     if (h.indexOf("CÓDIGO") !== -1 || h.indexOf("CODIGO") !== -1) return data.codigo || "";
     if (h.indexOf("EMPRESA") !== -1) return data.empresa || "";

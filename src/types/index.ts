@@ -45,6 +45,7 @@ export interface SolicitudIntExt {
   fechaEntrega: string;
   horaEntrega?: string;
   observacion: string;
+  correoConfirmacion?: string;
   fotoCarta?: string;
   notificado?: string;
   estado?: string;
@@ -127,6 +128,7 @@ export interface ObsequioVisitante {
   empresa?: string;
   semana?: string;
   fechaEntrega: string;
+  horaEntrega?: string;
   observacion: string;
   notificado?: string;
   estado?: string;

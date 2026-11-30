@@ -114,6 +114,7 @@ function normalizarIntExt(s) {
     fechaEntrega: String(s?.fechaEntrega || '').trim(),
     horaEntrega: normalizarHoraEntrega(s?.horaEntrega),
     observacion: String(s?.observacion || '').trim(),
+    correoConfirmacion: String(s?.correoConfirmacion || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
     syncedToDrive: s?.syncedToDrive !== false,
@@ -415,6 +416,19 @@ export default async function handler(req, res) {
               'Producto no permitido en Especiales Empresa. Seleccione Rosa, Clavel, Alstroemeria o Gypso.',
           });
         }
+        const correoConfirmacionVal = String(item.correoConfirmacion || '').trim();
+        if (!correoConfirmacionVal) {
+          return res.status(400).json({
+            success: false,
+            error: 'Ingrese un Correo de confirmación para recibir la respuesta de Solicitud.',
+          });
+        }
+        if (!EMAIL_REGEX.test(correoConfirmacionVal)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Ingrese un Correo de confirmación válido.',
+          });
+        }
       }
 
       let existentes = getSolicitudesIntExtStorage();
@@ -472,6 +486,7 @@ export default async function handler(req, res) {
           fechaEntrega: String(item.fechaEntrega).trim(),
           horaEntrega: normalizarHoraEntrega(item.horaEntrega),
           observacion: String(item.observacion || '').trim(),
+          correoConfirmacion: String(item.correoConfirmacion || '').trim(),
           notificado: notificadoFinal,
           estado: estadoFinal,
         };

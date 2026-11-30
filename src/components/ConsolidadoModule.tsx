@@ -377,7 +377,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         moduloLabel: 'Obsequio Visitantes',
         fechaSolicitud: r.fechaSolicitud || '',
         fechaEntrega: r.fechaEntrega || '',
-        horaEntrega: '',
+        horaEntrega: r.horaEntrega || '',
         semanaNum: sem.num,
         semanaLabel: sem.label,
         sede: normalizarSedeCorta(r.sede),

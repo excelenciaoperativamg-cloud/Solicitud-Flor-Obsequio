@@ -189,6 +189,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   const [productosCantidades, setProductosCantidades] = useState<Record<string, string>>({});
 
   const [fechaEntrega, setFechaEntrega] = useState(getTodayString());
+  const [horaEntrega, setHoraEntrega] = useState('');
   const [observacion, setObservacion] = useState('');
   const [correoNotificacion, setCorreoNotificacion] = useState('');
 
@@ -361,6 +362,10 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       )}.`;
     }
 
+    if (!horaEntrega) {
+      errs.horaEntrega = 'Seleccione la hora de entrega.';
+    }
+
     if (!tieneCorreosFijosActivos) {
       const parsedCorreos = parsearListaCorreos(correoNotificacion);
       if (!correoNotificacion.trim()) {
@@ -384,6 +389,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     setNuevaEmpresaInput('');
     setProductosCantidades({});
     setFechaEntrega(getTodayString());
+    setHoraEntrega('');
     setObservacion('');
     setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
     setErrores({});
@@ -426,6 +432,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
           empresa: empresaFinal,
           semana: semanaStr,
           fechaEntrega,
+          horaEntrega,
           observacion: observacion.trim(),
           notificado: correoLimpio || 'Registrada',
           estado: ESTADO_INICIAL_OV,
@@ -530,6 +537,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
         s.sede.toLowerCase().includes(q) ||
         s.producto.toLowerCase().includes(q) ||
         (s.motivo || '').toLowerCase().includes(q) ||
+        (s.horaEntrega || '').toLowerCase().includes(q) ||
         (s.observacion || '').toLowerCase().includes(q) ||
         obtenerEstadoRealOV(s).toLowerCase().includes(q) ||
         obtenerNotificadoRealOV(s).toLowerCase().includes(q)
@@ -565,6 +573,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       Empresa: s.empresa || '',
       Semana: s.semana,
       'Fecha Entrega': s.fechaEntrega,
+      'Hora Entrega': s.horaEntrega || '',
       Observación: s.observacion || '',
       Estado: obtenerEstadoRealOV(s),
       Notificado: obtenerNotificadoRealOV(s),
@@ -801,6 +810,12 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <span className="text-slate-500">Fecha Entrega:</span>
                 <span className="font-semibold text-slate-900">
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Hora Entrega:</span>
+                <span className="font-semibold font-mono text-[#0a2958]">
+                  {primeraExitosa.horaEntrega || '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center gap-3">
@@ -1202,7 +1217,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Fecha Entrega */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -1229,6 +1244,34 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 {errores.fechaEntrega && (
                   <p className="text-[11px] text-[#E60000] font-semibold mt-1">
                     {errores.fechaEntrega}
+                  </p>
+                )}
+              </div>
+
+              {/* Hora Entrega */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#0a2958]" />
+                  <span>
+                    Hora Entrega <span className="text-[#E60000]">*</span>
+                  </span>
+                </label>
+                <input
+                  type="time"
+                  value={horaEntrega}
+                  onChange={(e) => {
+                    setHoraEntrega(e.target.value);
+                    setErrores((prev) => ({ ...prev, horaEntrega: '' }));
+                  }}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 ${
+                    errores.horaEntrega
+                      ? 'border-[#E60000] focus:ring-red-100'
+                      : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
+                  }`}
+                />
+                {errores.horaEntrega && (
+                  <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                    {errores.horaEntrega}
                   </p>
                 )}
               </div>
@@ -1504,6 +1547,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <th className="py-3 px-3.5">Motivo</th>
                 <th className="py-3 px-3.5 whitespace-nowrap">Semana</th>
                 <th className="py-3 px-3.5 whitespace-nowrap">Fecha Ent.</th>
+                <th className="py-3 px-3.5 whitespace-nowrap">Hora Ent.</th>
                 <th className="py-3 px-3.5">Observación</th>
                 <th className="py-3 px-3.5">Estado</th>
                 <th className="py-3 px-3.5">Notificado</th>
@@ -1512,7 +1556,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={16} className="py-10 text-center text-slate-400 text-xs">
                     No hay registros en Obsequio Visitantes que coincidan con los filtros.
                   </td>
                 </tr>
@@ -1559,6 +1603,9 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                       </td>
                       <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700 font-medium">
                         {s.fechaEntrega}
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap font-mono text-slate-700 font-medium">
+                        {s.horaEntrega || '—'}
                       </td>
                       <td className="py-2.5 px-3.5 text-slate-600 max-w-[160px] truncate" title={s.observacion}>
                         {s.observacion || '—'}
