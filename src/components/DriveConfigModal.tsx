@@ -309,6 +309,7 @@ function leerSolicitudes(ss) {
       fechaEntrega = Utilities.formatDate(fechaEntrega, Session.getScriptTimeZone(), "yyyy-MM-dd");
     }
     var fecha = cel(["FECHA"]);
+    // Evitar tomar "Fecha Entrega" como fecha de registro: si el header exacto es FECHA
     var idxFecha = -1;
     for (var c = 0; c < headers.length; c++) {
       var hh = String(headers[c] || "").toUpperCase().replace(/\\s+/g, " ").trim();
@@ -365,6 +366,16 @@ function buscarHojaPorNombre(ss, nombres) {
   return null;
 }
 
+function normalizarEstadoSolicitudGeneral_(estadoRaw, fallback) {
+  var txt = String(estadoRaw || "").trim();
+  if (!txt) return fallback || "";
+  var norm = txt.toUpperCase();
+  if (norm === "APROBADO" || norm === "APROBADA") return "Aprobado";
+  if (norm === "NO APROBADO" || norm === "NO APROBADA") return "No Aprobado";
+  if (norm.indexOf("PENDIENTE") !== -1 && norm.indexOf("APROB") !== -1) return "Pendiente Aprobación";
+  return fallback || "";
+}
+
 function leerSolicitudesIntExt(ss) {
   var sheet = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
   if (!sheet) return [];
@@ -395,7 +406,13 @@ function leerSolicitudesIntExt(ss) {
     var cantidadRaw = cel(["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-    var notificadoVal = String(cel(["NOTIFICADO", "ESTADO"]) || "Registrada");
+    var rawEstadoCol = String(cel(["ESTADO"]) || "").trim();
+    var rawNotifCol = String(cel(["NOTIFICADO"]) || "").trim();
+    var estadoCanon = normalizarEstadoSolicitudGeneral_(rawEstadoCol, "");
+    var estadoVal = estadoCanon || "Pendiente Aprobación";
+    var notificadoVal = (rawNotifCol && !normalizarEstadoSolicitudGeneral_(rawNotifCol, ""))
+      ? rawNotifCol
+      : ((!estadoCanon && rawEstadoCol) ? rawEstadoCol : "Registrada");
     var prodVal = String(cel(["PRODUCTO"]) || "").trim();
     var sedeVal = String(cel(["SEDE"]) || "").trim();
     if (!sedeVal && prodVal) {
@@ -420,7 +437,7 @@ function leerSolicitudesIntExt(ss) {
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"]) || ""),
       fotoCarta: String(cel(["FOTO CARTA", "CARTA", "FOTO"]) || ""),
       notificado: notificadoVal,
-      estado: notificadoVal,
+      estado: estadoVal,
       creadoEn: new Date().getTime()
     });
   }
@@ -572,7 +589,13 @@ function leerIngresosSeleccion(ss) {
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-    var notificadoVal = String(cel(["NOTIFICADO", "ESTADO"], ["NOTIFICAD", "ESTADO"]) || "Registrada").trim();
+    var rawEstadoCol = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
+    var rawNotifCol = String(cel(["NOTIFICADO"], ["NOTIFICAD"]) || "").trim();
+    var estadoCanon = normalizarEstadoSolicitudGeneral_(rawEstadoCol, "");
+    var estadoVal = estadoCanon || "Pendiente Aprobación";
+    var notificadoVal = (rawNotifCol && !normalizarEstadoSolicitudGeneral_(rawNotifCol, ""))
+      ? rawNotifCol
+      : ((!estadoCanon && rawEstadoCol) ? rawEstadoCol : "Registrada");
     out.push({
       id: id,
       fechaSolicitud: String(fechaSolicitud || ""),
@@ -587,7 +610,7 @@ function leerIngresosSeleccion(ss) {
       horaEntrega: String(horaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"], ["OBSERVACI"]) || ""),
       notificado: notificadoVal,
-      estado: notificadoVal,
+      estado: estadoVal,
       creadoEn: new Date().getTime()
     });
   }
@@ -620,7 +643,13 @@ function leerObsequioVisitantes(ss) {
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-    var notificadoVal = String(cel(["NOTIFICADO", "ESTADO"], ["NOTIFICAD", "ESTADO"]) || "Registrada").trim();
+    var rawEstadoColOv = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
+    var rawNotifColOv = String(cel(["NOTIFICADO"], ["NOTIFICAD"]) || "").trim();
+    var estadoCanonOv = normalizarEstadoSolicitudGeneral_(rawEstadoColOv, "");
+    var estadoValOv = estadoCanonOv || "Pendiente Aprobación";
+    var notificadoValOv = (rawNotifColOv && !normalizarEstadoSolicitudGeneral_(rawNotifColOv, ""))
+      ? rawNotifColOv
+      : ((!estadoCanonOv && rawEstadoColOv) ? rawEstadoColOv : "Registrada");
     out.push({
       id: id,
       fechaSolicitud: String(fechaSolicitud || ""),
@@ -635,8 +664,8 @@ function leerObsequioVisitantes(ss) {
       semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"], ["OBSERVACI"]) || ""),
-      notificado: notificadoVal,
-      estado: notificadoVal,
+      notificado: notificadoValOv,
+      estado: estadoValOv,
       creadoEn: new Date().getTime()
     });
   }
@@ -783,12 +812,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
   }
   var semanaTexto = primera.semana ? ("Semana " + primera.semana) : "—";
   var obsTexto = String(primera.observacion || "").trim();
-  var notificadoTexto = String(primera.notificado || primera.estado || emailDisplay).trim();
-  var fotoUrl = String(primera.fotoCarta || "").trim();
-  var fotoEsUrlWeb = fotoUrl.indexOf("http") === 0;
-  var fotoHtml = fotoEsUrlWeb
-    ? "<a href=\\"" + escapeHtml(fotoUrl) + "\\" style=\\"color:#0a2958;font-weight:700;text-decoration:underline;\\">Ver carta &#8599;</a>"
-    : (fotoUrl ? "<span style=\\"color:#047857;font-weight:700;\\">Adjunta en el sistema / correo</span>" : "<span style=\\"color:#64748b;\\">No adjuntada</span>");
+  var notificadoTexto = String(primera.notificado || emailDisplay).trim();
 
   var inlineImagesObj = {};
   var tieneLogo = false;
@@ -828,7 +852,6 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
     "Semana: " + semanaTexto + "\\n" +
     "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\\n" +
     "Hora de Entrega: " + String(primera.horaEntrega || "—") + "\\n" +
-    "Foto Carta: " + (fotoUrl || (attachmentsList.length > 0 ? "Adjunta en este correo" : "No adjuntada")) + "\\n" +
     "Notificado a: " + notificadoTexto + "\\n" +
     "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\\n\\n" +
     "PRODUCTOS SOLICITADOS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\\n" +
@@ -906,10 +929,6 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
                 "<tr>" +
                   "<td style=\\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\\">Motivo</td>" +
                   "<td style=\\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\\">" + escapeHtml(primera.motivo || "—") + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\\">Foto Carta</td>" +
-                  "<td style=\\"padding:7px 0;text-align:right;border-bottom:1px solid #f1f5f9;\\">" + fotoHtml + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\\"padding:7px 0;color:#64748b;\\">Notificado</td>" +
@@ -1975,6 +1994,7 @@ function doGet(e) {
     var solicitudesIngresosSeleccion = leerIngresosSeleccion(ss);
     var solicitudesObsequioVisitantes = leerObsequioVisitantes(ss);
     var permisosFormularios = leerPermisosFormularios(ss);
+    var correosAutorizados = leerCorreosAutorizados(ss);
     var hojaIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
     var hojaEp = buscarHojaPorNombre(ss, ["Especiales Personal"]);
     var hojaSc = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
@@ -1993,13 +2013,19 @@ function doGet(e) {
       solicitudesIngresosSeleccion: solicitudesIngresosSeleccion,
       solicitudesObsequioVisitantes: solicitudesObsequioVisitantes,
       permisosFormularios: permisosFormularios,
+      correosAutorizados: correosAutorizados,
       supportsIntExt: true,
+      supportsIntExtEstado: true,
       supportsEspecialesPersonal: true,
       supportsEspecialesPersonalEstado: true,
       supportsSolicitudComunidad: true,
+      supportsSolicitudComunidadEstado: true,
       supportsIngresosSeleccion: true,
+      supportsIngresosSeleccionEstado: true,
       supportsObsequioVisitantes: true,
+      supportsObsequioVisitantesEstado: true,
       supportsPermisosFormularios: true,
+      supportsCorreosAutorizados: true,
       supportsEmailNotification: true,
       intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Especiales Empresa",
       especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Especiales Personal",
@@ -2031,7 +2057,7 @@ function escribirSolicitud(sheet, data) {
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
 
-  // Coincidencia exacta para ID y FECHA evita que "CANTIDAD" coincida con "ID"
+  // Valores por tipo de columna (pistas de mayor a menor especificidad)
   function valorParaHeader(headerRaw) {
     var h = String(headerRaw || "").toUpperCase().replace(/\\s+/g, " ").trim();
     if (h === "ID" || h === "ID.") return data.id || ("SFO-" + new Date().getTime());
@@ -2059,11 +2085,38 @@ function escribirSolicitud(sheet, data) {
   sheet.appendRow(fila);
 }
 
+function asegurarColumnaEstadoAntesDeNotificado_(sheet, headers) {
+  var idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+  if (idxEstado >= 0) return headers;
+  var idxNotif = indiceColumnaExactoOPista(headers, ["NOTIFICADO"], ["NOTIFICAD"]);
+  if (idxNotif >= 0) {
+    sheet.insertColumnBefore(idxNotif + 1);
+    sheet.getRange(1, idxNotif + 1)
+      .setValue("Estado")
+      .setFontWeight("bold")
+      .setBackground("#0a2958")
+      .setFontColor("#ffffff");
+    headers.splice(idxNotif, 0, "Estado");
+  } else {
+    sheet.getRange(1, headers.length + 1)
+      .setValue("Estado")
+      .setFontWeight("bold")
+      .setBackground("#0a2958")
+      .setFontColor("#ffffff");
+    headers.push("Estado");
+  }
+  return headers;
+}
+
+/**
+ * Escribe una fila en la hoja Especiales Empresa:
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Foto Carta | Estado | Notificado
+ */
 function escribirSolicitudIntExt(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Foto Carta", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Foto Carta", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2112,6 +2165,8 @@ function escribirSolicitudIntExt(sheet, data) {
         .setFontColor("#ffffff");
       headers.push("Foto Carta");
     }
+
+    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
@@ -2141,7 +2196,8 @@ function escribirSolicitudIntExt(sheet, data) {
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
     if (h.indexOf("CARTA") !== -1 || h.indexOf("FOTO") !== -1) return data.fotoCarta || "";
-    if (h.indexOf("NOTIFICAD") !== -1 || h.indexOf("ESTADO") !== -1) return data.notificado || data.estado || "Registrada";
+    if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
+    if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
     return "";
   }
 
@@ -2240,12 +2296,53 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado) {
   return { updated: updated, id: idSolicitud, estado: estadoVal };
 }
 
-function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item) {
+function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEstado, sheetLabel) {
+  var sheet = buscarHojaPorNombre(ss, sheetNames);
+  if (!sheet) {
+    return { updated: false, message: "No se encontró la hoja " + sheetLabel + "." };
+  }
+  var idTarget = String(idSolicitud || "").trim().toUpperCase();
+  var estadoVal = String(nuevoEstado || "").trim();
+  if (!idTarget || !estadoVal) {
+    return { updated: false, message: "Id o estado inválido." };
+  }
+  var values = sheet.getDataRange().getValues();
+  if (!values || values.length < 2) {
+    return { updated: false, message: "La hoja " + sheetLabel + " no tiene registros." };
+  }
+  var headers = values[0];
+  var idxId = indiceColumnaExactoOPista(headers, ["ID", "ID."], []);
+  if (idxId < 0) idxId = 0;
+  var idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+  if (idxEstado < 0) {
+    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
+    idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+    values = sheet.getDataRange().getValues();
+  }
+
+  var updated = false;
+  for (var r = 1; r < values.length; r++) {
+    var rowId = String(values[r][idxId] || "").trim().toUpperCase();
+    if (rowId === idTarget) {
+      sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
+      updated = true;
+      break;
+    }
+  }
+  if (updated) {
+    SpreadsheetApp.flush();
+  }
+  return { updated: updated, id: idSolicitud, estado: estadoVal };
+}
+
+function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw) {
   var it = item || {};
   var correoDestino = String(it.correoConfirmacion || "").trim();
   if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(correoDestino)) {
     return { emailSent: false, to: correoDestino, emailError: "Correo de confirmación inválido." };
   }
+  var ccDestino = String(ccRaw || "angela.garcia@mg-consultores.com").trim();
+  var replyToDestino = String(replyToRaw || ccDestino.split(",")[0] || "angela.garcia@mg-consultores.com").trim();
   var estadoTexto = String(it.estado || "Pendiente Aprobación").trim();
   var esAprobado = estadoTexto.toUpperCase() === "APROBADO";
   var colorBadge = esAprobado ? "#047857" : "#b91c1c";
@@ -2299,8 +2396,8 @@ function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item) {
   try {
     MailApp.sendEmail({
       to: correoDestino,
-      cc: "angela.garcia@mg-consultores.com",
-      replyTo: "angela.garcia@mg-consultores.com",
+      cc: ccDestino,
+      replyTo: replyToDestino,
       subject: asunto,
       body: textBody,
       htmlBody: htmlBody,
@@ -2369,13 +2466,13 @@ function escribirSolicitudComunidad(sheet, data) {
 
 /**
  * Escribe una fila en la hoja Ingresos Personal:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Estado | Notificado
  */
 function escribirIngresoSeleccion(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2407,6 +2504,7 @@ function escribirIngresoSeleccion(sheet, data) {
         headers.push("Hora Entrega");
       }
     }
+    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
@@ -2426,7 +2524,8 @@ function escribirIngresoSeleccion(sheet, data) {
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "Ingresos";
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
-    if (h.indexOf("NOTIFICAD") !== -1 || h.indexOf("ESTADO") !== -1) return data.notificado || data.estado || "Registrada";
+    if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
+    if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
     return "";
   }
 
@@ -2439,13 +2538,13 @@ function escribirIngresoSeleccion(sheet, data) {
 
 /**
  * Escribe una fila en la hoja Obsequio Visitantes:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Empresa | Semana | Fecha Entrega | Observación | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Empresa | Semana | Fecha Entrega | Observación | Estado | Notificado
  */
 function escribirObsequioVisitante(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Empresa", "Semana", "Fecha Entrega", "Observación", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Empresa", "Semana", "Fecha Entrega", "Observación", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2477,6 +2576,7 @@ function escribirObsequioVisitante(sheet, data) {
         headers.push("Empresa");
       }
     }
+    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
@@ -2497,7 +2597,8 @@ function escribirObsequioVisitante(sheet, data) {
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "Visitante";
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
-    if (h.indexOf("NOTIFICAD") !== -1 || h.indexOf("ESTADO") !== -1) return data.notificado || data.estado || "Registrada";
+    if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
+    if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
     return "";
   }
 
@@ -2611,6 +2712,88 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
   return leerPermisosFormularios(ss);
 }
 
+function leerCorreosAutorizados(ss) {
+  var sheet = buscarHojaPorNombre(ss, ["Correos Autorizados"]);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+
+  var data = sheet.getDataRange().getValues();
+  if (!data || data.length < 2) return null;
+
+  var headers = data[0] || [];
+  var idxForm = indiceColumnaEstricto(headers, ["FORMULARIO"]);
+  var idxCorreos = indiceColumnaEstricto(headers, ["CORREO"]);
+  var idxSoloFijos = indiceColumnaEstricto(headers, ["FIJO", "SOLO FIJOS"]);
+
+  if (idxForm < 0) idxForm = 0;
+  if (idxCorreos < 0) idxCorreos = 2;
+  if (idxSoloFijos < 0) idxSoloFijos = 3;
+
+  var mapa = {};
+  var count = 0;
+  for (var r = 1; r < data.length; r++) {
+    var row = data[r];
+    var formKey = String(row[idxForm] || "").trim();
+    if (!formKey) continue;
+    var rawSolo = String(row[idxSoloFijos] || "").trim().toUpperCase();
+    var soloFijos = rawSolo !== "NO" && rawSolo !== "FALSE" && rawSolo !== "0";
+    var rawList = String(row[idxCorreos] || "").split(/[,;|\\n]+/);
+    var correos = [];
+    for (var c = 0; c < rawList.length; c++) {
+      var item = String(rawList[c] || "").trim().toLowerCase();
+      if (item && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item)) {
+        correos.push(item);
+      }
+    }
+    mapa[formKey] = {
+      correos: correos,
+      soloFijos: soloFijos
+    };
+    count++;
+  }
+  return count > 0 ? mapa : null;
+}
+
+function guardarCorreosAutorizados(ss, correosObj, actualizadoPor) {
+  var sheet = buscarHojaPorNombre(ss, ["Correos Autorizados"]) || ss.insertSheet("Correos Autorizados");
+  var etiquetas = {
+    "especiales-personal": "Especiales Personal",
+    "int-ext": "Especiales Empresa",
+    "ingresos-seleccion": "Ingresos Personal",
+    "obsequio-visitantes": "Obsequio Visitantes",
+    "solicitud-comunidad": "Solicitud Comunidad"
+  };
+  var keys = [
+    "especiales-personal",
+    "int-ext",
+    "ingresos-seleccion",
+    "obsequio-visitantes",
+    "solicitud-comunidad"
+  ];
+
+  sheet.clearContents();
+  var headers = ["Formulario", "Etiqueta", "Correos", "Solo Fijos", "Actualizado"];
+  var rows = [headers];
+  var stamp = new Date().toISOString().slice(0, 16).replace("T", " ") + (actualizadoPor ? (" (" + actualizadoPor + ")") : "");
+
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    var cfg = (correosObj && correosObj[k]) ? correosObj[k] : {};
+    var lista = Array.isArray(cfg.correos) ? cfg.correos : [];
+    rows.push([
+      k,
+      etiquetas[k] || k,
+      lista.join(", "),
+      cfg.soloFijos === false ? "NO" : "SI",
+      stamp
+    ]);
+  }
+
+  sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
+  SpreadsheetApp.flush();
+  return leerCorreosAutorizados(ss);
+}
+
 function doPost(e) {
   try {
     var ss = getSpreadsheet();
@@ -2639,13 +2822,19 @@ function doPost(e) {
         solicitudesIngresosSeleccion: leerIngresosSeleccion(ss),
         solicitudesObsequioVisitantes: leerObsequioVisitantes(ss),
         permisosFormularios: leerPermisosFormularios(ss),
+        correosAutorizados: leerCorreosAutorizados(ss),
         supportsIntExt: true,
+        supportsIntExtEstado: true,
         supportsEspecialesPersonal: true,
         supportsEspecialesPersonalEstado: true,
         supportsSolicitudComunidad: true,
+        supportsSolicitudComunidadEstado: true,
         supportsIngresosSeleccion: true,
+        supportsIngresosSeleccionEstado: true,
         supportsObsequioVisitantes: true,
+        supportsObsequioVisitantesEstado: true,
         supportsPermisosFormularios: true,
+        supportsCorreosAutorizados: true,
         supportsEmailNotification: true,
         intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Especiales Empresa",
         especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Especiales Personal",
@@ -2662,6 +2851,16 @@ function doPost(e) {
         message: "Permisos de formularios guardados en Google Drive",
         permisosFormularios: guardadosPermisos,
         supportsPermisosFormularios: true
+      });
+    }
+
+    if (data.action === "guardar_correos_autorizados") {
+      var guardadosCorreos = guardarCorreosAutorizados(ss, data.correosAutorizados || {}, data.actualizadoPor || "");
+      return responder({
+        status: "success",
+        message: "Correos autorizados guardados en Google Drive",
+        correosAutorizados: guardadosCorreos,
+        supportsCorreosAutorizados: true
       });
     }
 
@@ -2860,7 +3059,7 @@ function doPost(e) {
     }
 
     if (data.action === "notificar_respuesta_especial_personal") {
-      var resMailResp = enviarCorreoRespuestaEstadoEspecialPersonal(ss, data.item || data);
+      var resMailResp = enviarCorreoRespuestaEstadoEspecialPersonal(ss, data.item || data, data.cc || "", data.replyTo || "");
       return responder({
         status: "success",
         emailSent: !!resMailResp.emailSent,
@@ -2869,6 +3068,62 @@ function doPost(e) {
         emailError: resMailResp.emailError || "",
         message: resMailResp.emailError || (resMailResp.emailSent ? "Respuesta enviada" : ""),
         supportsEspecialesPersonalEstado: true
+      });
+    }
+
+    if (data.action === "actualizar_estado_int_ext") {
+      var resEstadoIe = actualizarEstadoSolicitudGeneral(ss, ["Especiales Empresa"], data.id, data.estado, "Especiales Empresa");
+      return responder({
+        status: "success",
+        updated: !!resEstadoIe.updated,
+        id: resEstadoIe.id || data.id,
+        estado: resEstadoIe.estado || data.estado,
+        message: resEstadoIe.updated ? "Estado actualizado" : (resEstadoIe.message || "Registro no encontrado"),
+        solicitudesIntExt: leerSolicitudesIntExt(ss),
+        supportsIntExt: true,
+        supportsIntExtEstado: true
+      });
+    }
+
+    if (data.action === "actualizar_estado_ingresos_seleccion") {
+      var resEstadoIs = actualizarEstadoSolicitudGeneral(ss, ["Ingresos Personal", "Ingresos Selección", "Ingresos Seleccion"], data.id, data.estado, "Ingresos Personal");
+      return responder({
+        status: "success",
+        updated: !!resEstadoIs.updated,
+        id: resEstadoIs.id || data.id,
+        estado: resEstadoIs.estado || data.estado,
+        message: resEstadoIs.updated ? "Estado actualizado" : (resEstadoIs.message || "Registro no encontrado"),
+        solicitudesIngresosSeleccion: leerIngresosSeleccion(ss),
+        supportsIngresosSeleccion: true,
+        supportsIngresosSeleccionEstado: true
+      });
+    }
+
+    if (data.action === "actualizar_estado_obsequio_visitantes") {
+      var resEstadoOv = actualizarEstadoSolicitudGeneral(ss, ["Obsequio Visitantes", "Obsequio Visitante"], data.id, data.estado, "Obsequio Visitantes");
+      return responder({
+        status: "success",
+        updated: !!resEstadoOv.updated,
+        id: resEstadoOv.id || data.id,
+        estado: resEstadoOv.estado || data.estado,
+        message: resEstadoOv.updated ? "Estado actualizado" : (resEstadoOv.message || "Registro no encontrado"),
+        solicitudesObsequioVisitantes: leerObsequioVisitantes(ss),
+        supportsObsequioVisitantes: true,
+        supportsObsequioVisitantesEstado: true
+      });
+    }
+
+    if (data.action === "actualizar_estado_solicitud_comunidad") {
+      var resEstadoSc = actualizarEstadoSolicitudGeneral(ss, ["Solicitud Comunidad", "Solicitudes Comunidad"], data.id, data.estado, "Solicitud Comunidad");
+      return responder({
+        status: "success",
+        updated: !!resEstadoSc.updated,
+        id: resEstadoSc.id || data.id,
+        estado: resEstadoSc.estado || data.estado,
+        message: resEstadoSc.updated ? "Estado actualizado" : (resEstadoSc.message || "Registro no encontrado"),
+        solicitudesComunidad: leerSolicitudesComunidad(ss),
+        supportsSolicitudComunidad: true,
+        supportsSolicitudComunidadEstado: true
       });
     }
 
@@ -2881,6 +3136,7 @@ function doPost(e) {
         id: data.id,
         solicitudesIntExt: leerSolicitudesIntExt(ss),
         supportsIntExt: true,
+        supportsIntExtEstado: true,
         supportsEmailNotification: true,
         intExtSheetName: sheetIntExt.getName()
       });

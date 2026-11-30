@@ -5,9 +5,25 @@ import {
   readCartaLocalFile,
   getDriveConfigStorage,
   callAppsScript,
+  verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
+import { obtenerCorreosFijosForm } from './correos-autorizados.js';
 
 const ESTADO_INICIAL_SC = 'Pendiente Aprobación';
+const ESTADOS_PERMITIDOS_SC = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
+
+function normalizarEstadoGeneralSC(estadoRaw) {
+  const comp = String(estadoRaw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (comp === 'APROBADO' || comp === 'APROBADA') return 'Aprobado';
+  if (comp === 'NO APROBADO' || comp === 'NO APROBADA') return 'No Aprobado';
+  if (comp === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
+  return null;
+}
 
 function inferirSedePorProducto(producto) {
   const p = String(producto || '').trim().toLowerCase();
@@ -21,8 +37,15 @@ function normalizarSolicitudComunidad(s) {
   const cantidadNum = Number(s?.cantidad);
   const semanaStr = String(s?.semana || '').match(/(\d+)/)?.[1] || String(s?.semana || '').trim();
   const correoConfirmacionVal = String(s?.correoConfirmacion || '').trim();
-  const notificadoVal = String(s?.notificado || 'Registrada').trim() || 'Registrada';
-  const estadoVal = String(s?.estado || ESTADO_INICIAL_SC).trim() || ESTADO_INICIAL_SC;
+  const rawNotif = String(s?.notificado || '').trim();
+  const legacyEstado = String(s?.estado || '').trim();
+  const estadoVal = normalizarEstadoGeneralSC(s?.estado) || ESTADO_INICIAL_SC;
+  const notificadoVal =
+    rawNotif && !normalizarEstadoGeneralSC(rawNotif)
+      ? rawNotif
+      : legacyEstado && !normalizarEstadoGeneralSC(legacyEstado)
+      ? legacyEstado
+      : 'Registrada';
   const prod = String(s?.producto || '').trim();
   const sede = String(s?.sede || inferirSedePorProducto(prod)).trim().toUpperCase();
   return {
@@ -143,15 +166,88 @@ export default async function handler(req, res) {
 
     const driveCfg = getDriveConfigStorage();
 
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       const body = req.body;
+
+      // Actualizar estado (desde Consolidado por roles autorizados)
+      if (req.method === 'PUT' || body?.action === 'actualizar_estado') {
+        if (!verificarAutorizacionEditorEstado(body?.usuarioCodigo, body?.usuarioCargo)) {
+          return res.status(403).json({
+            success: false,
+            error:
+              'Solo administradores y usuarios autorizados de Consolidado o Gestión Humana están autorizados para cambiar el estado.',
+          });
+        }
+
+        const idTarget = String(body?.id || '').trim();
+        const nuevoEstado = String(body?.estado || '').trim();
+        if (!idTarget || !ESTADOS_PERMITIDOS_SC.includes(nuevoEstado)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Debe indicar un Id válido y un estado permitido (Pendiente Aprobación, Aprobado o No Aprobado).',
+          });
+        }
+
+        let existentes = getSolicitudComunidadStorage();
+        let pendingAppsScriptUpdate = false;
+
+        if (driveCfg.webhookUrl) {
+          try {
+            const sheetData = await callAppsScript(driveCfg.webhookUrl);
+            if (sheetData?.supportsSolicitudComunidadEstado === true) {
+              const updRes = await callAppsScript(driveCfg.webhookUrl, {
+                action: 'actualizar_estado_solicitud_comunidad',
+                id: idTarget,
+                estado: nuevoEstado,
+                actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
+              });
+              if (Array.isArray(updRes?.solicitudesComunidad)) {
+                existentes = updRes.solicitudesComunidad.map((r) =>
+                  normalizarSolicitudComunidad({ ...r, syncedToDrive: true })
+                );
+              }
+            } else {
+              pendingAppsScriptUpdate = true;
+            }
+          } catch (updErr) {
+            pendingAppsScriptUpdate = true;
+            console.warn('[solicitud-comunidad] aviso actualizando estado:', updErr?.message || updErr);
+          }
+        }
+
+        let encontradoLocal = false;
+        const actualizadas = existentes.map((r) => {
+          if (String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
+            encontradoLocal = true;
+            return normalizarSolicitudComunidad({ ...r, estado: nuevoEstado });
+          }
+          return normalizarSolicitudComunidad(r);
+        });
+
+        if (encontradoLocal) {
+          saveSolicitudComunidadStorage(actualizadas);
+        }
+
+        return res.status(200).json({
+          success: true,
+          id: idTarget,
+          estado: nuevoEstado,
+          solicitudes: actualizadas,
+          pendingAppsScriptUpdate,
+        });
+      }
 
       // Reintento de correo sin duplicar filas en Sheets
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const rawRetry = String(
-          body?.correoNotificacion || itemsRetry[0]?.notificado || itemsRetry[0]?.estado || ''
-        ).trim();
+        const cfgCorreos = obtenerCorreosFijosForm('solicitud-comunidad');
+        const rawRetry =
+          cfgCorreos.soloFijos && cfgCorreos.correosTexto
+            ? cfgCorreos.correosTexto
+            : String(
+                body?.correoNotificacion || itemsRetry[0]?.notificado || cfgCorreos.correosTexto || ''
+              ).trim();
         const parsedRetry = parsearCorreos(rawRetry);
         if (!parsedRetry.esValido) {
           return res.status(400).json({
@@ -222,23 +318,28 @@ export default async function handler(req, res) {
         });
       }
 
-      const candidatoNotificado = String(itemsInput[0]?.notificado || '').trim();
-      const parsedEstado = parsearCorreos(candidatoNotificado);
-      const inputCorreoRaw = String(
-        body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : '')
-      ).trim();
-
+      const cfgCorreos = obtenerCorreosFijosForm('solicitud-comunidad');
       let rawCorreo = '';
-      if (inputCorreoRaw) {
-        const parsedCorreo = parsearCorreos(inputCorreoRaw);
-        if (!parsedCorreo.esValido) {
-          return res.status(400).json({
-            success: false,
-            error:
-              'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
-          });
+      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
+        rawCorreo = cfgCorreos.correosTexto;
+      } else {
+        const candidatoNotificado = String(itemsInput[0]?.notificado || '').trim();
+        const parsedEstado = parsearCorreos(candidatoNotificado);
+        const inputCorreoRaw = String(
+          body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : cfgCorreos.correosTexto)
+        ).trim();
+
+        if (inputCorreoRaw) {
+          const parsedCorreo = parsearCorreos(inputCorreoRaw);
+          if (!parsedCorreo.esValido) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+            });
+          }
+          rawCorreo = parsedCorreo.normalizado;
         }
-        rawCorreo = parsedCorreo.normalizado;
       }
 
       const correoConfirmacionRaw = String(itemsInput[0]?.correoConfirmacion || '').trim();

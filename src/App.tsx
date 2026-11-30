@@ -12,10 +12,11 @@ import { EspecialesPersonalForm } from './components/EspecialesPersonalForm';
 import { SolicitudComunidadForm } from './components/SolicitudComunidadForm';
 import { IngresosSeleccionForm } from './components/IngresosSeleccionForm';
 import { ObsequioVisitantesForm } from './components/ObsequioVisitantesForm';
-import { ConsolidadoModule } from './components/ConsolidadoModule';
+import { ConsolidadoModule, ModuloConsolidadoKey } from './components/ConsolidadoModule';
 import { SolicitudesTable } from './components/SolicitudesTable';
 import { MaestroTrabajadores } from './components/MaestroTrabajadores';
 import { PermisosFormulariosPanel } from './components/PermisosFormulariosPanel';
+import { CorreosAutorizadosPanel } from './components/CorreosAutorizadosPanel';
 import { LoginCodigo } from './components/LoginCodigo';
 import { DriveConfigModal } from './components/DriveConfigModal';
 import { SidebarNavegacion, TabNavegacion } from './components/SidebarNavegacion';
@@ -29,6 +30,9 @@ import {
   TrabajadorMaestro,
   FormularioPermisoKey,
   PermisosFormulariosMap,
+  CorreoAutorizadoFormKey,
+  CorreosAutorizadosMap,
+  EstadoSolicitudGeneral,
 } from './types';
 import {
   TRABAJADORES_INICIALES,
@@ -42,20 +46,28 @@ import {
   createSolicitudApi,
   fetchSolicitudesIntExtApi,
   createSolicitudIntExtApi,
+  updateEstadoIntExtApi,
   fetchEspecialesPersonalApi,
   createEspecialesPersonalApi,
   updateEstadoEspecialPersonalApi,
   EstadoEspecialPersonal,
   fetchSolicitudComunidadApi,
   createSolicitudComunidadApi,
+  updateEstadoSolicitudComunidadApi,
   fetchIngresosSeleccionApi,
   createIngresosSeleccionApi,
+  updateEstadoIngresosSeleccionApi,
   fetchObsequioVisitantesApi,
   createObsequioVisitantesApi,
+  updateEstadoObsequioVisitantesApi,
   fetchPermisosFormulariosApi,
   savePermisosFormulariosApi,
   restoreDefaultPermisosApi,
   getPermisosLocalCache,
+  fetchCorreosAutorizadosApi,
+  saveCorreosAutorizadosApi,
+  restoreDefaultCorreosAutorizadosApi,
+  getCorreosAutorizadosLocalCache,
   fetchMaestroApi,
   fetchMaestroConEstadoApi,
   getMaestroLocalCache,
@@ -168,6 +180,12 @@ export default function App() {
   const [permisosSheetsSupported, setPermisosSheetsSupported] = useState<boolean>(false);
   const [permisosNeedsAppsScriptUpdate, setPermisosNeedsAppsScriptUpdate] = useState<boolean>(false);
 
+  const [correosAutorizados, setCorreosAutorizados] = useState<CorreosAutorizadosMap>(() =>
+    getCorreosAutorizadosLocalCache()
+  );
+  const [correosSheetsSupported, setCorreosSheetsSupported] = useState<boolean>(false);
+  const [correosNeedsAppsScriptUpdate, setCorreosNeedsAppsScriptUpdate] = useState<boolean>(false);
+
   const esAdminSistema = esAdministradorSistema(sesion);
   const puedeVerMaestro = puedeVerHojaMaestro(sesion);
   const puedeVerPersonal = puedeVerSolicitudPersonal(sesion, permisosFormularios);
@@ -232,7 +250,8 @@ export default function App() {
       (activeTab === 'consolidado' && puedeVerConsolidadoTab) ||
       (activeTab === 'solicitudes' && puedeVerResumen) ||
       (activeTab === 'maestro' && puedeVerMaestro) ||
-      (activeTab === 'permisos' && esAdminSistema);
+      (activeTab === 'permisos' && esAdminSistema) ||
+      (activeTab === 'correos-autorizados' && esAdminSistema);
 
     if (!tienePermisoActual) {
       const destino = obtenerPrimeraTabPermitida();
@@ -309,6 +328,13 @@ export default function App() {
               setPermisosFormularios(permRes.permisos);
               setPermisosSheetsSupported(!!permRes.sheetsSupported);
               setPermisosNeedsAppsScriptUpdate(!!permRes.needsAppsScriptUpdate);
+            }
+          }),
+          fetchCorreosAutorizadosApi().then((correosRes) => {
+            if (!cancelado && correosRes?.correosAutorizados) {
+              setCorreosAutorizados(correosRes.correosAutorizados);
+              setCorreosSheetsSupported(!!correosRes.sheetsSupported);
+              setCorreosNeedsAppsScriptUpdate(!!correosRes.needsAppsScriptUpdate);
             }
           }),
           getDriveConfigApi().then((cfg) => {
@@ -537,6 +563,53 @@ export default function App() {
     setIntExtSheetMismatch(!!res.needsAppsScriptSheetUpdate);
   };
 
+  const handleActualizarEstadoIntExt = async (
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await updateEstadoIntExtApi({
+        id,
+        estado,
+        usuarioCodigo: sesion.codigo || '',
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre || '',
+      });
+      if (res.solicitudes && res.solicitudes.length > 0) {
+        setSolicitudesIntExt(res.solicitudes);
+      } else {
+        setSolicitudesIntExt((prev) =>
+          prev.map((item) =>
+            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
+              ? { ...item, estado }
+              : item
+          )
+        );
+      }
+      mostrarToast(
+        res.pendingAppsScriptUpdate
+          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `Estado de ${id} actualizado a ${estado}.`
+      );
+      return {
+        success: true,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+      };
+    }
+  };
+
   const handleGuardarEspecialPersonal = async (
     nuevaOLista: EspecialPersonal | EspecialPersonal[],
     correoNotificacion?: string,
@@ -758,6 +831,53 @@ export default function App() {
     setScNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
   };
 
+  const handleActualizarEstadoSolicitudComunidad = async (
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await updateEstadoSolicitudComunidadApi({
+        id,
+        estado,
+        usuarioCodigo: sesion.codigo || '',
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre || '',
+      });
+      if (res.solicitudes && res.solicitudes.length > 0) {
+        setSolicitudesComunidad(res.solicitudes);
+      } else {
+        setSolicitudesComunidad((prev) =>
+          prev.map((item) =>
+            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
+              ? { ...item, estado }
+              : item
+          )
+        );
+      }
+      mostrarToast(
+        res.pendingAppsScriptUpdate
+          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `Estado de ${id} actualizado a ${estado}.`
+      );
+      return {
+        success: true,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+      };
+    }
+  };
+
   const handleGuardarIngresoSeleccion = async (
     nuevaOLista: IngresoSeleccion | IngresoSeleccion[],
     correoNotificacion?: string
@@ -840,6 +960,53 @@ export default function App() {
     setIsEmailSupported(!!res.supportsEmailNotification);
     setIsSheetActual(res.ingresosSeleccionSheetName || '');
     setIsNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
+  };
+
+  const handleActualizarEstadoIngresosSeleccion = async (
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await updateEstadoIngresosSeleccionApi({
+        id,
+        estado,
+        usuarioCodigo: sesion.codigo || '',
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre || '',
+      });
+      if (res.solicitudes && res.solicitudes.length > 0) {
+        setIngresosSeleccion(res.solicitudes);
+      } else {
+        setIngresosSeleccion((prev) =>
+          prev.map((item) =>
+            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
+              ? { ...item, estado }
+              : item
+          )
+        );
+      }
+      mostrarToast(
+        res.pendingAppsScriptUpdate
+          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `Estado de ${id} actualizado a ${estado}.`
+      );
+      return {
+        success: true,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+      };
+    }
   };
 
   const handleGuardarObsequioVisitante = async (
@@ -926,6 +1093,53 @@ export default function App() {
     setOvNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
   };
 
+  const handleActualizarEstadoObsequioVisitantes = async (
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await updateEstadoObsequioVisitantesApi({
+        id,
+        estado,
+        usuarioCodigo: sesion.codigo || '',
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre || '',
+      });
+      if (res.solicitudes && res.solicitudes.length > 0) {
+        setObsequioVisitantes(res.solicitudes);
+      } else {
+        setObsequioVisitantes((prev) =>
+          prev.map((item) =>
+            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
+              ? { ...item, estado }
+              : item
+          )
+        );
+      }
+      mostrarToast(
+        res.pendingAppsScriptUpdate
+          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `Estado de ${id} actualizado a ${estado}.`
+      );
+      return {
+        success: true,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+      };
+    }
+  };
+
   const handleRecargarConsolidado = async () => {
     await Promise.allSettled([
       handleRecargarEspecialPersonal(),
@@ -935,6 +1149,31 @@ export default function App() {
       handleRecargarSolicitudComunidad(),
     ]);
     mostrarToast('Consolidado actualizado con los registros más recientes');
+  };
+
+  const handleActualizarEstadoConsolidado = async (
+    moduloKey: ModuloConsolidadoKey,
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    switch (moduloKey) {
+      case 'especiales-personal':
+        return handleActualizarEstadoEspecialPersonal(id, estado as EstadoEspecialPersonal);
+      case 'int-ext':
+        return handleActualizarEstadoIntExt(id, estado);
+      case 'ingresos-seleccion':
+        return handleActualizarEstadoIngresosSeleccion(id, estado);
+      case 'obsequio-visitantes':
+        return handleActualizarEstadoObsequioVisitantes(id, estado);
+      case 'solicitud-comunidad':
+        return handleActualizarEstadoSolicitudComunidad(id, estado);
+      default:
+        return { success: false, error: 'Módulo no soportado para cambio de estado.' };
+    }
   };
 
   const handleGuardarPermisos = async (
@@ -1000,6 +1239,71 @@ export default function App() {
       return {
         success: false,
         error: err?.message || 'No se pudieron restaurar los permisos',
+      };
+    }
+  };
+
+  const handleGuardarCorreosAutorizados = async (
+    nuevosCorreos: CorreosAutorizadosMap
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    syncedToDrive?: boolean;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await saveCorreosAutorizadosApi({
+        correosAutorizados: nuevosCorreos,
+        usuarioCodigo: sesion.codigo,
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre,
+      });
+      setCorreosAutorizados(res.correosAutorizados);
+      setCorreosNeedsAppsScriptUpdate(res.pendingAppsScriptUpdate);
+      setCorreosSheetsSupported(!res.pendingAppsScriptUpdate);
+      mostrarToast(
+        res.syncedToDrive
+          ? 'Correos autorizados guardados y sincronizados con Google Drive'
+          : 'Correos autorizados actualizados correctamente'
+      );
+      return {
+        success: true,
+        syncedToDrive: res.syncedToDrive,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Error al guardar los correos autorizados',
+      };
+    }
+  };
+
+  const handleRestaurarCorreosDefecto = async (
+    formKey?: CorreoAutorizadoFormKey
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await restoreDefaultCorreosAutorizadosApi({
+        formKey,
+        usuarioCodigo: sesion.codigo,
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre,
+      });
+      setCorreosAutorizados(res.correosAutorizados);
+      setCorreosNeedsAppsScriptUpdate(res.pendingAppsScriptUpdate);
+      setCorreosSheetsSupported(!res.pendingAppsScriptUpdate);
+      mostrarToast('Correos autorizados restaurados a su configuración por defecto');
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'No se pudieron restaurar los correos autorizados',
       };
     }
   };
@@ -1141,6 +1445,10 @@ export default function App() {
       setActiveTab(obtenerPrimeraTabPermitida());
       return;
     }
+    if (tab === 'correos-autorizados' && !esAdminSistema) {
+      setActiveTab(obtenerPrimeraTabPermitida());
+      return;
+    }
     setActiveTab(tab);
   };
 
@@ -1248,6 +1556,7 @@ export default function App() {
                   onGuardarSolicitudIntExt={handleGuardarSolicitudIntExt}
                   onRecargarIntExt={handleRecargarIntExt}
                   onCerrarSesion={handleCerrarSesion}
+                  correosFijosConfig={correosAutorizados['int-ext']}
                 />
               )}
 
@@ -1262,9 +1571,9 @@ export default function App() {
                   needsAppsScriptUpdate={epNeedsAppsScriptUpdate}
                   onGuardarEspecialPersonal={handleGuardarEspecialPersonal}
                   onRecargarEspecialPersonal={handleRecargarEspecialPersonal}
-                  onActualizarEstadoEspecialPersonal={handleActualizarEstadoEspecialPersonal}
                   onRecargarMaestro={handleRecargarMaestroSilencioso}
                   onCerrarSesion={handleCerrarSesion}
+                  correosFijosConfig={correosAutorizados['especiales-personal']}
                 />
               )}
 
@@ -1279,6 +1588,7 @@ export default function App() {
                   onGuardarSolicitudComunidad={handleGuardarSolicitudComunidad}
                   onRecargarSolicitudComunidad={handleRecargarSolicitudComunidad}
                   onCerrarSesion={handleCerrarSesion}
+                  correosFijosConfig={correosAutorizados['solicitud-comunidad']}
                 />
               )}
 
@@ -1293,6 +1603,7 @@ export default function App() {
                   onGuardarIngresoSeleccion={handleGuardarIngresoSeleccion}
                   onRecargarIngresosSeleccion={handleRecargarIngresosSeleccion}
                   onCerrarSesion={handleCerrarSesion}
+                  correosFijosConfig={correosAutorizados['ingresos-seleccion']}
                 />
               )}
 
@@ -1307,17 +1618,21 @@ export default function App() {
                   onGuardarObsequioVisitante={handleGuardarObsequioVisitante}
                   onRecargarObsequioVisitantes={handleRecargarObsequioVisitantes}
                   onCerrarSesion={handleCerrarSesion}
+                  correosFijosConfig={correosAutorizados['obsequio-visitantes']}
                 />
               )}
 
               {puedeVerConsolidadoTab && activeTab === 'consolidado' && (
                 <ConsolidadoModule
+                  sesion={sesion}
+                  permisosFormularios={permisosFormularios}
                   solicitudesEspecialesPersonal={solicitudesEspecialesPersonal}
                   solicitudesIntExt={solicitudesIntExt}
                   ingresosSeleccion={ingresosSeleccion}
                   obsequioVisitantes={obsequioVisitantes}
                   solicitudesComunidad={solicitudesComunidad}
                   onRecargarConsolidado={handleRecargarConsolidado}
+                  onActualizarEstado={handleActualizarEstadoConsolidado}
                 />
               )}
 
@@ -1353,6 +1668,16 @@ export default function App() {
                   needsAppsScriptUpdate={permisosNeedsAppsScriptUpdate}
                   onGuardarPermisos={handleGuardarPermisos}
                   onRestaurarDefecto={handleRestaurarPermisosDefecto}
+                />
+              )}
+
+              {esAdminSistema && activeTab === 'correos-autorizados' && (
+                <CorreosAutorizadosPanel
+                  correosAutorizados={correosAutorizados}
+                  sheetsSupported={correosSheetsSupported}
+                  needsAppsScriptUpdate={correosNeedsAppsScriptUpdate}
+                  onGuardarCorreos={handleGuardarCorreosAutorizados}
+                  onRestaurarDefecto={handleRestaurarCorreosDefecto}
                 />
               )}
             </>

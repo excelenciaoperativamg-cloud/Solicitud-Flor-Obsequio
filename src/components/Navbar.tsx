@@ -66,6 +66,11 @@ const CONTEXTO_POR_TAB: Record<TabNavegacion, { seccion: string; modulo: string;
     modulo: 'Control de Acceso',
     pagina: 'Permisos Formularios',
   },
+  'correos-autorizados': {
+    seccion: 'Administración',
+    modulo: 'Notificaciones',
+    pagina: 'Correos Autorizados',
+  },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({

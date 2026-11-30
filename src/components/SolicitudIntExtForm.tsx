@@ -20,12 +20,19 @@ import {
   Mail,
   Lock,
   AlertCircle,
+  Clock,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
-import { SolicitudIntExt, TrabajadorMaestro } from '../types';
+import {
+  CorreoAutorizadoConfig,
+  EstadoSolicitudGeneral,
+  SolicitudIntExt,
+  TrabajadorMaestro,
+} from '../types';
 import { EmailNotificationResult, retryEmailIntExtApi } from '../services/apiClient';
 import { esAdministradorSistema } from '../utils/roles';
+import { formatearCorreosFijos } from '../utils/correosAutorizados';
 import {
   getTodayString,
   formatDateSpanish,
@@ -55,6 +62,7 @@ interface SolicitudIntExtFormProps {
   }>;
   onRecargarIntExt?: () => Promise<void>;
   onCerrarSesion?: () => void;
+  correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
 const PRODUCTOS_INT_EXT = ['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as const;
@@ -70,7 +78,41 @@ const MOTIVOS_BASE_INT_EXT = [
   'Floreros',
 ] as const;
 
+const ESTADO_INICIAL_INT_EXT: EstadoSolicitudGeneral = 'Pendiente Aprobación';
 const EMAIL_ITEM_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizarTextoEstado(raw?: string): string {
+  return String(raw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function esEstadoPendienteAprobacion(estado?: string): boolean {
+  return normalizarTextoEstado(estado) === 'PENDIENTE APROBACION';
+}
+
+function esEstadoNoAprobado(estado?: string): boolean {
+  return normalizarTextoEstado(estado) === 'NO APROBADO';
+}
+
+function obtenerEstadoRealIntExt(s: SolicitudIntExt): EstadoSolicitudGeneral {
+  const raw = String(s.estado || '').trim();
+  if (!raw || raw.includes('@')) return ESTADO_INICIAL_INT_EXT;
+  const norm = normalizarTextoEstado(raw);
+  if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
+  if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  if (norm === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
+  return ESTADO_INICIAL_INT_EXT;
+}
+
+function obtenerNotificadoRealIntExt(s: SolicitudIntExt): string {
+  if (s.notificado && String(s.notificado).trim()) return String(s.notificado).trim();
+  if (s.estado && String(s.estado).includes('@')) return String(s.estado).trim();
+  return 'Registrada';
+}
 
 function parsearListaCorreos(raw: string): {
   correos: string[];
@@ -129,11 +171,17 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   onGuardarSolicitudIntExt,
   onRecargarIntExt,
   onCerrarSesion,
+  correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
   const ventanaEmpresa = useMemo(() => getVentanaEspecialesEmpresa(), []);
   const esAdminSistema = useMemo(() => esAdministradorSistema(sesion), [sesion]);
   const formularioHabilitado = ventanaEmpresa.abierto || esAdminSistema;
+
+  const correosFijosLista = correosFijosConfig?.correos || [];
+  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
+  const tieneCorreosFijosActivos =
+    correosFijosLista.length > 0 && correosFijosConfig?.soloFijos !== false;
 
   // Mapa con máximo 1 producto seleccionado -> cantidad ingresada como string
   const [productosCantidades, setProductosCantidades] = useState<Record<string, string>>({});
@@ -169,6 +217,12 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
   const [recargandoTabla, setRecargandoTabla] = useState(false);
+
+  useEffect(() => {
+    if (!tieneCorreosFijosActivos && correosFijosTexto) {
+      setCorreoNotificacion((prev) => (prev.trim() ? prev : correosFijosTexto));
+    }
+  }, [tieneCorreosFijosActivos, correosFijosTexto]);
 
   useEffect(() => {
     try {
@@ -276,7 +330,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(getTodayString());
     setHoraEntrega('');
-    setCorreoNotificacion('');
+    setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
     setObservacion('');
     setErrores({});
   };
@@ -306,14 +360,16 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     if (!fechaEntrega) nuevos.fechaEntrega = 'Seleccione la fecha de entrega.';
     if (!horaEntrega) nuevos.horaEntrega = 'Seleccione la hora de entrega.';
 
-    const { correos: correosValidos, invalidos: correosInvalidos } = parsearListaCorreos(
-      correoNotificacion
-    );
-    if (correosValidos.length === 0 && correosInvalidos.length === 0) {
-      nuevos.correoNotificacion =
-        'Ingrese al menos un correo electrónico corporativo para notificar.';
-    } else if (correosInvalidos.length > 0) {
-      nuevos.correoNotificacion = `Correo inválido: "${correosInvalidos[0]}". Si ingresa varios, sepárelos por coma (ej. correo1@mg-consultores.com, correo2@mg-consultores.com).`;
+    if (!tieneCorreosFijosActivos) {
+      const { correos: correosValidos, invalidos: correosInvalidos } = parsearListaCorreos(
+        correoNotificacion
+      );
+      if (correosValidos.length === 0 && correosInvalidos.length === 0) {
+        nuevos.correoNotificacion =
+          'Ingrese al menos un correo electrónico corporativo para notificar.';
+      } else if (correosInvalidos.length > 0) {
+        nuevos.correoNotificacion = `Correo inválido: "${correosInvalidos[0]}". Si ingresa varios, sepárelos por coma (ej. correo1@mg-consultores.com, correo2@mg-consultores.com).`;
+      }
     }
 
     setErrores(nuevos);
@@ -341,7 +397,9 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     const year = new Date().getFullYear();
     const semanaCalculada = fechaEntrega ? String(getISOWeekNumber(fechaEntrega)) : '';
     const ahora = Date.now();
-    const { normalizado: correoDestino } = parsearListaCorreos(correoNotificacion);
+    const correoDestino = tieneCorreosFijosActivos
+      ? correosFijosTexto
+      : parsearListaCorreos(correoNotificacion).normalizado;
 
     const productoUnico = productosSeleccionadosOrdenados[0];
     const registrosAEnviar: SolicitudIntExt[] = [
@@ -358,8 +416,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         fechaEntrega,
         horaEntrega,
         observacion: observacion.trim(),
-        notificado: correoDestino,
-        estado: correoDestino,
+        notificado: correoDestino || 'Registrada',
+        estado: ESTADO_INICIAL_INT_EXT,
         creadoEn: ahora,
       },
     ];
@@ -456,7 +514,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         (s.horaEntrega || '').toLowerCase().includes(q) ||
         s.observacion.toLowerCase().includes(q) ||
         (semNum > 0 && `semana ${semNum}`.includes(q)) ||
-        (s.notificado || s.estado || '').toLowerCase().includes(q);
+        obtenerEstadoRealIntExt(s).toLowerCase().includes(q) ||
+        obtenerNotificadoRealIntExt(s).toLowerCase().includes(q);
 
       const matchSemana = filtroSemana === 'todas' || String(semNum) === filtroSemana;
 
@@ -488,7 +547,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
       'Fecha Entrega': s.fechaEntrega,
       'Hora Entrega': s.horaEntrega || '',
       Observación: s.observacion,
-      Notificado: s.notificado || s.estado || 'Registrada',
+      Estado: obtenerEstadoRealIntExt(s),
+      Notificado: obtenerNotificadoRealIntExt(s),
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -696,10 +756,16 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                   {primeraExitosa.horaEntrega || '—'}
                 </span>
               </div>
+              <div className="flex justify-between items-center gap-3">
+                <span className="text-slate-500 shrink-0">Estado:</span>
+                <span className="font-extrabold text-amber-700 text-right">
+                  {obtenerEstadoRealIntExt(primeraExitosa)}
+                </span>
+              </div>
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500 shrink-0">Notificado:</span>
                 <span className="font-bold text-emerald-700 break-all text-right">
-                  {primeraExitosa.notificado || primeraExitosa.estado || 'Registrada'}
+                  {obtenerNotificadoRealIntExt(primeraExitosa)}
                 </span>
               </div>
               {primeraExitosa.observacion && (
@@ -1119,42 +1185,76 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="correo-notificacion-especiales"
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
-              >
-                <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
-                <span>Notificar al correo electrónico</span>
-                <span className="text-[#E60000]">*</span>
-              </label>
-              <input
-                id="correo-notificacion-especiales"
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                value={correoNotificacion}
-                onChange={(e) => {
-                  setCorreoNotificacion(e.target.value);
-                  setErrores((prev) => {
-                    const next = { ...prev };
-                    delete next.correoNotificacion;
-                    return next;
-                  });
-                }}
-                placeholder="Ej. correo1@mg-consultores.com, correo2@mg-consultores.com"
-                className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
-                  errores.correoNotificacion
-                    ? 'border-rose-400 bg-rose-50/40 text-slate-900'
-                    : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
-                }`}
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Puede ingresar uno o varios correos separados por coma (<code className="font-mono font-bold text-slate-700">,</code>). Todos recibirán el detalle completo y quedarán registrados en la columna <strong>Notificado</strong>.
-              </p>
-              {errores.correoNotificacion && (
-                <p className="text-[11px] text-[#E60000] font-semibold mt-1">{errores.correoNotificacion}</p>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <div>
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
+                  <span>Notificar al correo electrónico</span>
+                  {!tieneCorreosFijosActivos && <span className="text-[#E60000]">*</span>}
+                </label>
+
+                {tieneCorreosFijosActivos ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
+                    <span className="block text-xs font-extrabold text-[#0a2958] break-all">
+                      {correosFijosTexto}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 font-medium">
+                      Destinatarios fijos configurados en Correos Autorizados.
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      id="correo-notificacion-especiales"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={correoNotificacion}
+                      onChange={(e) => {
+                        setCorreoNotificacion(e.target.value);
+                        setErrores((prev) => {
+                          const next = { ...prev };
+                          delete next.correoNotificacion;
+                          return next;
+                        });
+                      }}
+                      placeholder="Ej. correo1@mg-consultores.com, correo2@mg-consultores.com"
+                      className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
+                        errores.correoNotificacion
+                          ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                          : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                      }`}
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Puede ingresar uno o varios correos separados por coma (<code className="font-mono font-bold text-slate-700">,</code>). Todos recibirán el detalle completo y quedarán registrados en la columna <strong>Notificado</strong>.
+                    </p>
+                    {errores.correoNotificacion && (
+                      <p className="text-[11px] text-[#E60000] font-semibold mt-1">{errores.correoNotificacion}</p>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="int-ext-estado"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Estado</span>
+                </label>
+                <input
+                  id="int-ext-estado"
+                  type="text"
+                  value={ESTADO_INICIAL_INT_EXT}
+                  readOnly
+                  tabIndex={-1}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-amber-200 bg-amber-50/70 font-extrabold text-amber-800 outline-hidden"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Toda solicitud registrada inicia en estado <strong>{ESTADO_INICIAL_INT_EXT}</strong>.
+                </p>
+              </div>
             </div>
 
             <div>
@@ -1376,13 +1476,14 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <th className="py-2.5 px-3">Fecha Entrega</th>
                 <th className="py-2.5 px-3">Hora Entrega</th>
                 <th className="py-2.5 px-3">Observación</th>
+                <th className="py-2.5 px-3">Estado</th>
                 <th className="py-2.5 px-3">Notificado</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="py-8 text-center text-slate-400">
+                  <td colSpan={14} className="py-8 text-center text-slate-400">
                     {solicitudesIntExt.length === 0
                       ? 'No hay registros en Especiales Empresa todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -1390,7 +1491,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 </tr>
               ) : (
                 solicitudesFiltradas.map((s, idx) => {
-                  const notificadoMostrar = s.notificado || s.estado || 'Registrada';
+                  const estadoMostrar = obtenerEstadoRealIntExt(s);
+                  const notificadoMostrar = obtenerNotificadoRealIntExt(s);
                   const sedeMostrar = s.sede || inferirSedePorProducto(s.producto) || '—';
                   return (
                     <tr key={`${s.id}-${s.codigo}-${idx}`} className="hover:bg-slate-50/80">
@@ -1409,6 +1511,17 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                       <td className="py-2.5 px-3 font-mono whitespace-nowrap">{s.horaEntrega || '—'}</td>
                       <td className="py-2.5 px-3 max-w-xs truncate" title={s.observacion}>
                         {s.observacion || '—'}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 whitespace-nowrap font-bold ${
+                          esEstadoPendienteAprobacion(estadoMostrar)
+                            ? 'text-amber-700'
+                            : esEstadoNoAprobado(estadoMostrar)
+                            ? 'text-rose-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {estadoMostrar}
                       </td>
                       <td
                         className="py-2.5 px-3 font-semibold text-emerald-700 max-w-[220px] truncate"

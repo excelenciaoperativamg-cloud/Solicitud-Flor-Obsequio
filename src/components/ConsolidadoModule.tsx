@@ -11,6 +11,9 @@ import {
   FileText,
   Layers,
   Filter,
+  Mail,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -19,8 +22,14 @@ import {
   IngresoSeleccion,
   ObsequioVisitante,
   SolicitudComunidad,
+  TrabajadorMaestro,
+  PermisosFormulariosMap,
+  EstadoSolicitudGeneral,
 } from '../types';
+import { notifyRespuestaEspecialPersonalApi } from '../services/apiClient';
 import { formatShortDate, getISOWeekNumber } from '../utils/dateUtils';
+import { puedeEditarEstadoConsolidado } from '../utils/roles';
+import { ESTADOS_SOLICITUD_GENERAL } from '../utils/correosAutorizados';
 
 export type ModuloConsolidadoKey =
   | 'especiales-personal'
@@ -72,18 +81,31 @@ interface ConsolidadoItem {
   cantidad: number;
   motivo: string;
   observacion: string;
-  estadoONotificado: string;
+  estado: EstadoSolicitudGeneral;
+  notificado: string;
   fotoCarta: string;
   ordenTimestamp: number;
+  rawEspecialPersonal?: EspecialPersonal;
 }
 
 interface ConsolidadoModuleProps {
+  sesion?: TrabajadorMaestro | null;
+  permisosFormularios?: PermisosFormulariosMap;
   solicitudesEspecialesPersonal: EspecialPersonal[];
   solicitudesIntExt: SolicitudIntExt[];
   ingresosSeleccion: IngresoSeleccion[];
   obsequioVisitantes: ObsequioVisitante[];
   solicitudesComunidad: SolicitudComunidad[];
   onRecargarConsolidado?: () => Promise<void>;
+  onActualizarEstado?: (
+    moduloKey: ModuloConsolidadoKey,
+    id: string,
+    estado: EstadoSolicitudGeneral
+  ) => Promise<{
+    success: boolean;
+    error?: string;
+    pendingAppsScriptUpdate?: boolean;
+  }>;
 }
 
 function normalizarProductoConsolidado(raw: string): string {
@@ -135,9 +157,45 @@ function parseTimestampOrden(fechaSolicitud: string, creadoEn?: number): number 
   return 0;
 }
 
+function normalizarTextoCompEstado(raw?: string): string {
+  return String(raw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizarEstadoConsolidado(rawEstado?: string): EstadoSolicitudGeneral {
+  const norm = normalizarTextoCompEstado(rawEstado);
+  if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
+  if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  return 'Pendiente Aprobación';
+}
+
+function obtenerNotificadoConsolidado(rawEstado?: string, rawNotificado?: string): string {
+  const notif = String(rawNotificado || '').trim();
+  const est = String(rawEstado || '').trim();
+  const notifEsEstado =
+    normalizarTextoCompEstado(notif) === 'APROBADO' ||
+    normalizarTextoCompEstado(notif) === 'NO APROBADO' ||
+    normalizarTextoCompEstado(notif) === 'PENDIENTE APROBACION';
+  if (notif && !notifEsEstado) return notif;
+  if (est && est.includes('@')) return est;
+  return 'Registrada';
+}
+
+function esEstadoPendienteAprobacion(estado?: string): boolean {
+  return normalizarTextoCompEstado(estado) === 'PENDIENTE APROBACION';
+}
+
+function esEstadoNoAprobado(estado?: string): boolean {
+  return normalizarTextoCompEstado(estado) === 'NO APROBADO';
+}
+
 function colorEstadoTexto(estado: string): string {
   const lower = String(estado || '').toLowerCase();
-  if (lower.includes('rechaz') || lower.includes('cancel')) {
+  if (lower.includes('no aprob') || lower.includes('rechaz') || lower.includes('cancel')) {
     return 'text-[#DC2626]';
   }
   if (lower.includes('pendiente')) {
@@ -151,7 +209,7 @@ function colorEstadoTexto(estado: string): string {
 
 function colorDotEstado(estado: string): string {
   const lower = String(estado || '').toLowerCase();
-  if (lower.includes('rechaz') || lower.includes('cancel')) {
+  if (lower.includes('no aprob') || lower.includes('rechaz') || lower.includes('cancel')) {
     return 'bg-[#DC2626]';
   }
   if (lower.includes('pendiente')) {
@@ -164,19 +222,33 @@ function colorDotEstado(estado: string): string {
 }
 
 export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
+  sesion,
+  permisosFormularios,
   solicitudesEspecialesPersonal,
   solicitudesIntExt,
   ingresosSeleccion,
   obsequioVisitantes,
   solicitudesComunidad,
   onRecargarConsolidado,
+  onActualizarEstado,
 }) => {
+  const puedeEditarEstado = useMemo(
+    () => puedeEditarEstadoConsolidado(sesion, permisosFormularios),
+    [sesion, permisosFormularios]
+  );
+
   const [filtroSemana, setFiltroSemana] = useState<string>('todas');
   const [productosSeleccionados, setProductosSeleccionados] = useState<string[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const [actualizando, setActualizando] = useState(false);
-  const [detalleSeleccionado, setDetalleSeleccionado] = useState<ConsolidadoItem | null>(null);
+  const [detalleUidSeleccionado, setDetalleUidSeleccionado] = useState<string | null>(null);
+  const [actualizandoEstadoUid, setActualizandoEstadoUid] = useState<string | null>(null);
+  const [enviandoRespuestaUid, setEnviandoRespuestaUid] = useState<string | null>(null);
+  const [feedbackEstado, setFeedbackEstado] = useState<{
+    type: 'success' | 'error' | 'warning';
+    text: string;
+  } | null>(null);
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -223,9 +295,11 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estadoONotificado: r.estado || r.notificado || 'Registrada',
+        estado: normalizarEstadoConsolidado(r.estado),
+        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         fotoCarta: r.fotoCarta || '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
+        rawEspecialPersonal: r,
       });
     }
 
@@ -251,7 +325,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estadoONotificado: r.notificado || r.estado || 'Registrada',
+        estado: normalizarEstadoConsolidado(r.estado),
+        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         fotoCarta: r.fotoCarta || '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -279,7 +354,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estadoONotificado: r.notificado || r.estado || 'Registrada',
+        estado: normalizarEstadoConsolidado(r.estado),
+        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -313,7 +389,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estadoONotificado: r.notificado || r.estado || 'Registrada',
+        estado: normalizarEstadoConsolidado(r.estado),
+        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -342,7 +419,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estadoONotificado: r.estado || r.notificado || 'Registrada',
+        estado: normalizarEstadoConsolidado(r.estado),
+        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         fotoCarta: r.fotoCarta || '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -525,6 +603,69 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     setBusqueda('');
   };
 
+  const detalleSeleccionado = useMemo(() => {
+    if (!detalleUidSeleccionado) return null;
+    return registrosConsolidados.find((r) => r.uid === detalleUidSeleccionado) || null;
+  }, [detalleUidSeleccionado, registrosConsolidados]);
+
+  const handleCambiarEstado = async (
+    item: ConsolidadoItem,
+    nuevoEstado: EstadoSolicitudGeneral
+  ) => {
+    if (!onActualizarEstado) return;
+    if (nuevoEstado === item.estado) return;
+
+    setActualizandoEstadoUid(item.uid);
+    setFeedbackEstado(null);
+    try {
+      const res = await onActualizarEstado(item.moduloKey, item.id, nuevoEstado);
+      if (res.success) {
+        setFeedbackEstado({
+          type: res.pendingAppsScriptUpdate ? 'warning' : 'success',
+          text: res.pendingAppsScriptUpdate
+            ? `Estado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEstado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets.`
+            : `Estado de ${item.id} (${item.moduloLabel}) actualizado a "${nuevoEstado}" en Google Sheets.`,
+        });
+      } else {
+        setFeedbackEstado({
+          type: 'error',
+          text: res.error || `No se pudo actualizar el estado de ${item.id}.`,
+        });
+      }
+    } finally {
+      setActualizandoEstadoUid(null);
+    }
+  };
+
+  const handleEnviarRespuestaEspecialPersonal = async (item: ConsolidadoItem) => {
+    const raw = item.rawEspecialPersonal;
+    if (!raw?.correoConfirmacion) return;
+    setEnviandoRespuestaUid(item.uid);
+    setFeedbackEstado(null);
+    try {
+      const res = await notifyRespuestaEspecialPersonalApi({
+        item: { ...raw, estado: item.estado },
+        usuarioCodigo: sesion?.codigo || '',
+        usuarioCargo: sesion?.cargo || '',
+      });
+      if (res.sent) {
+        setFeedbackEstado({
+          type: 'success',
+          text: `Respuesta enviada a ${raw.correoConfirmacion} para ${item.id}.`,
+        });
+      } else {
+        setFeedbackEstado({
+          type: res.pendingAppsScriptUpdate ? 'warning' : 'error',
+          text:
+            res.error ||
+            `No se pudo enviar la respuesta al correo ${raw.correoConfirmacion}.`,
+        });
+      }
+    } finally {
+      setEnviandoRespuestaUid(null);
+    }
+  };
+
   const handleRecargar = async () => {
     if (!onRecargarConsolidado || actualizando) return;
     setActualizando(true);
@@ -553,7 +694,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       Motivo: r.motivo,
       'Fecha Entrega': r.fechaEntrega,
       'Hora Entrega': r.horaEntrega || '—',
-      'Estado / Notificado': r.estadoONotificado,
+      Estado: r.estado,
+      Notificado: r.notificado,
       Observación: r.observacion || '—',
     }));
     const wsDetalle = XLSX.utils.json_to_sheet(rowsDetalle);
@@ -876,6 +1018,36 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         </div>
       </div>
 
+      {/* Aviso al actualizar estado */}
+      {feedbackEstado && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+            feedbackEstado.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : feedbackEstado.type === 'warning'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            {feedbackEstado.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedbackEstado.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackEstado(null)}
+            className="p-1 rounded-md hover:bg-black/5 cursor-pointer shrink-0"
+            aria-label="Cerrar aviso"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Tabla principal de consolidado */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {actualizando && registrosConsolidados.length === 0 ? (
@@ -922,7 +1094,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Producto</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant.</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Entrega</th>
-                  <th className="py-2.5 px-3.5 whitespace-nowrap">Estado / Notificado</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Estado</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Notificado</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Detalle</th>
                 </tr>
               </thead>
@@ -982,26 +1155,84 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-3.5 max-w-[190px]">
-                      <div
-                        className={`flex items-center gap-1.5 font-semibold truncate ${colorEstadoTexto(
-                          item.estadoONotificado
-                        )}`}
-                        title={item.estadoONotificado}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorDotEstado(
-                            item.estadoONotificado
+                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                      {puedeEditarEstado && onActualizarEstado ? (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label={`Estado de solicitud ${item.id}`}
+                            value={item.estado}
+                            disabled={actualizandoEstadoUid === item.uid}
+                            onChange={(e) =>
+                              handleCambiarEstado(
+                                item,
+                                e.target.value as EstadoSolicitudGeneral
+                              )
+                            }
+                            className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
+                              esEstadoPendienteAprobacion(item.estado)
+                                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                : esEstadoNoAprobado(item.estado)
+                                ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            }`}
+                          >
+                            {ESTADOS_SOLICITUD_GENERAL.map((est) => (
+                              <option key={est} value={est}>
+                                {est}
+                              </option>
+                            ))}
+                          </select>
+                          {actualizandoEstadoUid === item.uid && (
+                            <RefreshCw className="w-3.5 h-3.5 text-[#0a2958] animate-spin shrink-0" />
+                          )}
+                          {item.moduloKey === 'especiales-personal' &&
+                            (item.estado === 'Aprobado' || item.estado === 'No Aprobado') &&
+                            item.rawEspecialPersonal?.correoConfirmacion && (
+                              <button
+                                type="button"
+                                disabled={
+                                  enviandoRespuestaUid === item.uid ||
+                                  actualizandoEstadoUid === item.uid
+                                }
+                                onClick={() => handleEnviarRespuestaEspecialPersonal(item)}
+                                title={`Enviar respuesta a ${item.rawEspecialPersonal.correoConfirmacion}`}
+                                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#0a2958]/10 text-[#0a2958] transition cursor-pointer disabled:opacity-50"
+                              >
+                                {enviandoRespuestaUid === item.uid ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Mail className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                        </div>
+                      ) : (
+                        <div
+                          className={`flex items-center gap-1.5 font-semibold ${colorEstadoTexto(
+                            item.estado
                           )}`}
-                        />
-                        <span className="truncate">{item.estadoONotificado}</span>
-                      </div>
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorDotEstado(
+                              item.estado
+                            )}`}
+                          />
+                          <span>{item.estado}</span>
+                        </div>
+                      )}
+                    </td>
+
+                    <td
+                      className="py-2.5 px-3.5 max-w-[180px] text-emerald-700 font-medium truncate"
+                      title={item.notificado}
+                    >
+                      {item.notificado}
                     </td>
 
                     <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => setDetalleSeleccionado(item)}
+                        onClick={() => setDetalleUidSeleccionado(item.uid)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 text-[11px] font-bold text-[#0a2958] hover:bg-slate-100 transition-colors cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -1036,7 +1267,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setDetalleSeleccionado(null)}
+                onClick={() => setDetalleUidSeleccionado(null)}
                 aria-label="Cerrar detalle"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
@@ -1104,11 +1335,46 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                 <span className="font-semibold text-slate-800">{detalleSeleccionado.motivo}</span>
               </div>
 
-              <div className="pt-2 border-t border-slate-100">
-                <span className="text-slate-500 block">Estado / Notificado</span>
-                <span className="font-semibold text-slate-800">
-                  {detalleSeleccionado.estadoONotificado}
-                </span>
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <span className="text-slate-500 block mb-1">Estado</span>
+                  {puedeEditarEstado && onActualizarEstado ? (
+                    <select
+                      aria-label={`Cambiar estado de ${detalleSeleccionado.id}`}
+                      value={detalleSeleccionado.estado}
+                      disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                      onChange={(e) =>
+                        handleCambiarEstado(
+                          detalleSeleccionado,
+                          e.target.value as EstadoSolicitudGeneral
+                        )
+                      }
+                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
+                        esEstadoPendienteAprobacion(detalleSeleccionado.estado)
+                          ? 'bg-amber-50 border-amber-300 text-amber-800'
+                          : esEstadoNoAprobado(detalleSeleccionado.estado)
+                          ? 'bg-rose-50 border-rose-300 text-rose-800'
+                          : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      }`}
+                    >
+                      {ESTADOS_SOLICITUD_GENERAL.map((est) => (
+                        <option key={est} value={est}>
+                          {est}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className={`font-bold ${colorEstadoTexto(detalleSeleccionado.estado)}`}>
+                      {detalleSeleccionado.estado}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-slate-500 block mb-1">Notificado</span>
+                  <span className="font-semibold text-emerald-700 break-all">
+                    {detalleSeleccionado.notificado}
+                  </span>
+                </div>
               </div>
 
               {detalleSeleccionado.observacion && (
@@ -1137,7 +1403,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
-                onClick={() => setDetalleSeleccionado(null)}
+                onClick={() => setDetalleUidSeleccionado(null)}
                 className="px-4 py-1.5 rounded-lg bg-[#0a2958] text-white text-xs font-bold hover:bg-[#0d3470] cursor-pointer"
               >
                 Cerrar

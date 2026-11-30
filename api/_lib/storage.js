@@ -22,6 +22,7 @@ let cacheObsequioVisitantes = null;
 let cacheMaestro = null;
 let cacheConfig = null;
 let cachePermisosFormularios = null;
+let cacheCorreosAutorizados = null;
 
 function resolvePath(filename) {
   const tmpPath = path.join('/tmp', filename);
@@ -136,6 +137,21 @@ export function getPermisosFormulariosStorage() {
 export function savePermisosFormulariosStorage(data) {
   cachePermisosFormularios = data;
   safeWrite('permisos-formularios.json', data);
+}
+
+export function getCorreosAutorizadosStorage() {
+  if (cacheCorreosAutorizados) return cacheCorreosAutorizados;
+  const saved = safeRead('correos-autorizados.json', null);
+  if (saved && typeof saved === 'object') {
+    cacheCorreosAutorizados = saved;
+    return cacheCorreosAutorizados;
+  }
+  return null;
+}
+
+export function saveCorreosAutorizadosStorage(data) {
+  cacheCorreosAutorizados = data;
+  safeWrite('correos-autorizados.json', data);
 }
 
 export function saveCartaLocalFile(filename, buffer) {
@@ -300,3 +316,76 @@ export async function callAppsScript(webhookUrl, payload) {
   }
   return data;
 }
+
+function normalizarTextoRolServer(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function esCargoAutorizadoEstadoServer(cargoRaw) {
+  const cargo = normalizarTextoRolServer(cargoRaw);
+  if (!cargo) return false;
+  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('HUMANA')) {
+    return true;
+  }
+  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
+    return true;
+  }
+  if (cargo.includes('POSCOSECHA') && (cargo.includes('AUXILIAR') && cargo.includes('TECNICO') || cargo.includes('JEFE') || cargo.includes('DIRECTOR'))) {
+    return true;
+  }
+  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
+}
+
+function cumpleReglaPermisoConsolidadoServer(regla, codigoNorm, cargoNorm) {
+  if (!regla || typeof regla !== 'object') return false;
+  const excluidos = Array.isArray(regla.codigosExcluidos)
+    ? regla.codigosExcluidos.map((c) => String(c || '').trim().toUpperCase())
+    : [];
+  if (codigoNorm && excluidos.includes(codigoNorm)) return false;
+  if (regla.todos) return true;
+  const codigos = Array.isArray(regla.codigos)
+    ? regla.codigos.map((c) => String(c || '').trim().toUpperCase())
+    : [];
+  if (codigoNorm && codigos.includes(codigoNorm)) return true;
+  const cargos = Array.isArray(regla.cargos)
+    ? regla.cargos.map((c) => normalizarTextoRolServer(c))
+    : [];
+  if (cargoNorm && cargos.includes(cargoNorm)) return true;
+  const palabras = Array.isArray(regla.palabrasClaveCargo)
+    ? regla.palabrasClaveCargo.map((p) => normalizarTextoRolServer(p)).filter(Boolean)
+    : [];
+  if (cargoNorm && palabras.some((p) => cargoNorm.includes(p))) return true;
+  return false;
+}
+
+export function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
+  const cod = String(usuarioCodigo || '').trim().toUpperCase();
+  let cargoEfectivo = String(usuarioCargo || '').trim();
+  if (cod) {
+    const maestro = getMaestroStorage();
+    if (Array.isArray(maestro) && maestro.length > 0) {
+      const encontrado = maestro.find(
+        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
+      );
+      if (encontrado) {
+        cargoEfectivo = encontrado.cargo || cargoEfectivo;
+      }
+    }
+  }
+  if (esCargoAutorizadoEstadoServer(cargoEfectivo)) return true;
+  const permisos = getPermisosFormulariosStorage();
+  if (permisos?.consolidado) {
+    return cumpleReglaPermisoConsolidadoServer(
+      permisos.consolidado,
+      cod,
+      normalizarTextoRolServer(cargoEfectivo)
+    );
+  }
+  return false;
+}
+

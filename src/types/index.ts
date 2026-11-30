@@ -181,3 +181,19 @@ export interface PermisoFormulario {
 
 export type PermisosFormulariosMap = Record<FormularioPermisoKey, PermisoFormulario>;
 
+export type EstadoSolicitudGeneral = 'Pendiente Aprobación' | 'Aprobado' | 'No Aprobado';
+
+export type CorreoAutorizadoFormKey =
+  | 'especiales-personal'
+  | 'int-ext'
+  | 'ingresos-seleccion'
+  | 'obsequio-visitantes'
+  | 'solicitud-comunidad';
+
+export interface CorreoAutorizadoConfig {
+  correos: string[];
+  soloFijos: boolean;
+}
+
+export type CorreosAutorizadosMap = Record<CorreoAutorizadoFormKey, CorreoAutorizadoConfig>;
+

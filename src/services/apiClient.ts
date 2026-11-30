@@ -8,11 +8,18 @@ import {
   TrabajadorMaestro,
   FormularioPermisoKey,
   PermisosFormulariosMap,
+  CorreoAutorizadoFormKey,
+  CorreosAutorizadosMap,
+  EstadoSolicitudGeneral,
 } from '../types';
 import {
   DEFAULT_PERMISOS_FORMULARIOS,
   clonarPermisosFormularios,
 } from '../utils/roles';
+import {
+  DEFAULT_CORREOS_AUTORIZADOS,
+  clonarCorreosAutorizados,
+} from '../utils/correosAutorizados';
 
 export interface DriveConfig {
   webhookUrl: string;
@@ -304,7 +311,7 @@ export const retryEmailEspecialesPersonalApi = async (
   };
 };
 
-export type EstadoEspecialPersonal = 'Pendiente Aprobación' | 'Aprobado' | 'No Aprobado';
+export type EstadoEspecialPersonal = EstadoSolicitudGeneral;
 
 export const updateEstadoEspecialPersonalApi = async (params: {
   id: string;
@@ -371,6 +378,146 @@ export const notifyRespuestaEspecialPersonalApi = async (params: {
       error: 'No se recibió respuesta del servidor de correo.',
     }),
     pendingAppsScriptUpdate: !!data?.pendingAppsScriptUpdate,
+  };
+};
+
+export const updateEstadoIntExtApi = async (params: {
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  solicitudes?: SolicitudIntExt[];
+  pendingAppsScriptUpdate?: boolean;
+  error?: string;
+}> => {
+  const res = await fetch('/api/solicitudes-int-ext', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'actualizar_estado',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+  }
+  return {
+    success: true,
+    id: data.id || params.id,
+    estado: data.estado || params.estado,
+    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
+export const updateEstadoIngresosSeleccionApi = async (params: {
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  solicitudes?: IngresoSeleccion[];
+  pendingAppsScriptUpdate?: boolean;
+  error?: string;
+}> => {
+  const res = await fetch('/api/ingresos-seleccion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'actualizar_estado',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+  }
+  return {
+    success: true,
+    id: data.id || params.id,
+    estado: data.estado || params.estado,
+    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
+export const updateEstadoObsequioVisitantesApi = async (params: {
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  solicitudes?: ObsequioVisitante[];
+  pendingAppsScriptUpdate?: boolean;
+  error?: string;
+}> => {
+  const res = await fetch('/api/obsequio-visitantes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'actualizar_estado',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+  }
+  return {
+    success: true,
+    id: data.id || params.id,
+    estado: data.estado || params.estado,
+    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
+export const updateEstadoSolicitudComunidadApi = async (params: {
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  id: string;
+  estado: EstadoSolicitudGeneral;
+  solicitudes?: SolicitudComunidad[];
+  pendingAppsScriptUpdate?: boolean;
+  error?: string;
+}> => {
+  const res = await fetch('/api/solicitud-comunidad', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'actualizar_estado',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+  }
+  return {
+    success: true,
+    id: data.id || params.id,
+    estado: data.estado || params.estado,
+    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
   };
 };
 
@@ -966,4 +1113,115 @@ export const restoreDefaultPermisosApi = async (params: {
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
   };
 };
+
+const CORREOS_LOCAL_KEY = 'sfo_correos_autorizados_v1';
+
+export function getCorreosAutorizadosLocalCache(): CorreosAutorizadosMap {
+  try {
+    const raw = localStorage.getItem(CORREOS_LOCAL_KEY);
+    if (!raw) return clonarCorreosAutorizados(DEFAULT_CORREOS_AUTORIZADOS);
+    return clonarCorreosAutorizados(JSON.parse(raw));
+  } catch {
+    return clonarCorreosAutorizados(DEFAULT_CORREOS_AUTORIZADOS);
+  }
+}
+
+function saveCorreosAutorizadosLocalCache(correosAutorizados: CorreosAutorizadosMap) {
+  try {
+    localStorage.setItem(CORREOS_LOCAL_KEY, JSON.stringify(correosAutorizados));
+  } catch {}
+}
+
+export const fetchCorreosAutorizadosApi = async (): Promise<{
+  correosAutorizados: CorreosAutorizadosMap;
+  source: string;
+  sheetsSupported: boolean;
+  needsAppsScriptUpdate: boolean;
+}> => {
+  try {
+    const res = await fetch(`/api/correos-autorizados?_ts=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('Error al consultar correos autorizados');
+    const data = await res.json();
+    const correosAutorizados = clonarCorreosAutorizados(data.correosAutorizados);
+    saveCorreosAutorizadosLocalCache(correosAutorizados);
+    return {
+      correosAutorizados,
+      source: data.source || 'local',
+      sheetsSupported: !!data.sheetsSupported,
+      needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
+    };
+  } catch (error) {
+    console.warn('Usando respaldo local para correos autorizados:', error);
+    return {
+      correosAutorizados: getCorreosAutorizadosLocalCache(),
+      source: 'local',
+      sheetsSupported: false,
+      needsAppsScriptUpdate: true,
+    };
+  }
+};
+
+export const saveCorreosAutorizadosApi = async (params: {
+  correosAutorizados: CorreosAutorizadosMap;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  correosAutorizados: CorreosAutorizadosMap;
+  syncedToDrive: boolean;
+  pendingAppsScriptUpdate: boolean;
+}> => {
+  const res = await fetch('/api/correos-autorizados', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudieron guardar los correos autorizados.');
+  }
+  const correosAutorizados = clonarCorreosAutorizados(data.correosAutorizados);
+  saveCorreosAutorizadosLocalCache(correosAutorizados);
+  return {
+    success: true,
+    correosAutorizados,
+    syncedToDrive: !!data.syncedToDrive,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
+export const restoreDefaultCorreosAutorizadosApi = async (params: {
+  formKey?: CorreoAutorizadoFormKey;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  correosAutorizados: CorreosAutorizadosMap;
+  syncedToDrive: boolean;
+  pendingAppsScriptUpdate: boolean;
+}> => {
+  const res = await fetch('/api/correos-autorizados', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'restaurar_defecto',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudieron restaurar los correos autorizados por defecto.');
+  }
+  const correosAutorizados = clonarCorreosAutorizados(data.correosAutorizados);
+  saveCorreosAutorizadosLocalCache(correosAutorizados);
+  return {
+    success: true,
+    correosAutorizados,
+    syncedToDrive: !!data.syncedToDrive,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
 

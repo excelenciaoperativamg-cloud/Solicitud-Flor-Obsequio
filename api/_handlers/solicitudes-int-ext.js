@@ -4,9 +4,13 @@ import {
   getDriveConfigStorage,
   getMaestroStorage,
   callAppsScript,
+  verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
+import { obtenerCorreosFijosForm } from './correos-autorizados.js';
 
 const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso']);
+const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
+const ESTADOS_PERMITIDOS_GENERAL = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
 
 function esDiaDeshabilitadoEspecialesEmpresaBogota(now = new Date()) {
   try {
@@ -55,6 +59,14 @@ function verificarEsAdministrador(usuarioCodigo, usuarioCargo) {
   return esCargoAdministrador(usuarioCargo);
 }
 
+function normalizarEstadoGeneral(estadoRaw) {
+  const comp = normalizarTextoComp(estadoRaw);
+  if (comp === 'APROBADO' || comp === 'APROBADA') return 'Aprobado';
+  if (comp === 'NO APROBADO' || comp === 'NO APROBADA') return 'No Aprobado';
+  if (comp === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
+  return null;
+}
+
 function normalizarHoraEntrega(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return '';
@@ -76,7 +88,16 @@ function inferirSedePorProducto(producto) {
 function normalizarIntExt(s) {
   const cantidadNum = Number(s?.cantidad);
   const semanaStr = String(s?.semana || '').match(/(\d+)/)?.[1] || String(s?.semana || '').trim();
-  const notificadoVal = String(s?.notificado || s?.estado || 'Registrada').trim();
+  const estadoCanon = normalizarEstadoGeneral(s?.estado);
+  const estadoVal = estadoCanon || ESTADO_INICIAL_GENERAL;
+  const rawNotif = String(s?.notificado || '').trim();
+  const legacyEstado = String(s?.estado || '').trim();
+  const notificadoVal =
+    rawNotif && !normalizarEstadoGeneral(rawNotif)
+      ? rawNotif
+      : !estadoCanon && legacyEstado
+      ? legacyEstado
+      : 'Registrada';
   const prod = String(s?.producto || '').trim();
   const sede = String(s?.sede || inferirSedePorProducto(prod)).trim().toUpperCase();
   return {
@@ -94,7 +115,7 @@ function normalizarIntExt(s) {
     horaEntrega: normalizarHoraEntrega(s?.horaEntrega),
     observacion: String(s?.observacion || '').trim(),
     notificado: notificadoVal,
-    estado: notificadoVal,
+    estado: estadoVal,
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -177,9 +198,15 @@ export default async function handler(req, res) {
       // Reintento de envío de correo para solicitudes ya registradas (sin duplicar filas)
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const rawRetry = String(
-          body?.correoNotificacion || itemsRetry[0]?.notificado || itemsRetry[0]?.estado || ''
-        ).trim();
+        const cfgCorreos = obtenerCorreosFijosForm('int-ext');
+        const candNotifItem =
+          itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
+            ? itemsRetry[0]?.notificado
+            : '';
+        const rawRetry =
+          cfgCorreos.soloFijos && cfgCorreos.correosTexto
+            ? cfgCorreos.correosTexto
+            : String(body?.correoNotificacion || candNotifItem || cfgCorreos.correosTexto || '').trim();
         const parsedRetry = parsearCorreos(rawRetry);
         if (!parsedRetry.esValido) {
           return res.status(400).json({
@@ -237,6 +264,75 @@ export default async function handler(req, res) {
         }
       }
 
+      // Actualizar estado (solo Administrador y ANALISTA GESTIÓN HUMANA)
+      if (body?.action === 'actualizar_estado') {
+        if (!verificarAutorizacionEditorEstado(body?.usuarioCodigo, body?.usuarioCargo)) {
+          return res.status(403).json({
+            success: false,
+            error:
+              'Solo administradores y ANALISTA GESTIÓN HUMANA están autorizados para cambiar el estado.',
+          });
+        }
+
+        const idTarget = String(body?.id || '').trim();
+        const nuevoEstado = String(body?.estado || '').trim();
+        if (!idTarget || !ESTADOS_PERMITIDOS_GENERAL.includes(nuevoEstado)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Debe indicar un Id válido y un estado permitido (Pendiente Aprobación, Aprobado o No Aprobado).',
+          });
+        }
+
+        let existentes = getSolicitudesIntExtStorage();
+        let pendingAppsScriptUpdate = false;
+
+        if (driveCfg.webhookUrl) {
+          try {
+            const sheetData = await callAppsScript(driveCfg.webhookUrl);
+            if (sheetData?.supportsIntExtEstado === true) {
+              const updRes = await callAppsScript(driveCfg.webhookUrl, {
+                action: 'actualizar_estado_int_ext',
+                id: idTarget,
+                estado: nuevoEstado,
+                actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
+              });
+              if (Array.isArray(updRes?.solicitudesIntExt)) {
+                existentes = updRes.solicitudesIntExt.map((r) =>
+                  normalizarIntExt({ ...r, syncedToDrive: true })
+                );
+              }
+            } else {
+              pendingAppsScriptUpdate = true;
+            }
+          } catch (updErr) {
+            pendingAppsScriptUpdate = true;
+            console.warn('[solicitudes-int-ext] aviso actualizando estado:', updErr?.message || updErr);
+          }
+        }
+
+        let encontradoLocal = false;
+        const actualizadas = existentes.map((r) => {
+          if (String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
+            encontradoLocal = true;
+            return normalizarIntExt({ ...r, estado: nuevoEstado });
+          }
+          return normalizarIntExt(r);
+        });
+
+        if (encontradoLocal) {
+          saveSolicitudesIntExtStorage(actualizadas);
+        }
+
+        return res.status(200).json({
+          success: true,
+          id: idTarget,
+          estado: nuevoEstado,
+          solicitudes: actualizadas,
+          pendingAppsScriptUpdate,
+        });
+      }
+
       const itemsInput = Array.isArray(body?.items)
         ? body.items
         : Array.isArray(body)
@@ -269,23 +365,32 @@ export default async function handler(req, res) {
         });
       }
 
-      const candidatoEstado = String(itemsInput[0]?.notificado || itemsInput[0]?.estado || '').trim();
-      const parsedEstado = parsearCorreos(candidatoEstado);
-      const inputCorreoRaw = String(
-        body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : '')
-      ).trim();
-
+      const cfgCorreos = obtenerCorreosFijosForm('int-ext');
       let rawCorreo = '';
-      if (inputCorreoRaw) {
-        const parsedCorreo = parsearCorreos(inputCorreoRaw);
-        if (!parsedCorreo.esValido) {
-          return res.status(400).json({
-            success: false,
-            error:
-              'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
-          });
+      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
+        rawCorreo = cfgCorreos.correosTexto;
+      } else {
+        const candidatoEstado = String(
+          itemsInput[0]?.notificado && !normalizarEstadoGeneral(itemsInput[0]?.notificado)
+            ? itemsInput[0]?.notificado
+            : ''
+        ).trim();
+        const parsedEstado = parsearCorreos(candidatoEstado);
+        const inputCorreoRaw = String(
+          body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : cfgCorreos.correosTexto)
+        ).trim();
+
+        if (inputCorreoRaw) {
+          const parsedCorreo = parsearCorreos(inputCorreoRaw);
+          if (!parsedCorreo.esValido) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+            });
+          }
+          rawCorreo = parsedCorreo.normalizado;
         }
-        rawCorreo = parsedCorreo.normalizado;
       }
 
       for (const item of itemsInput) {
@@ -349,7 +454,8 @@ export default async function handler(req, res) {
       for (const item of itemsInput) {
         const cantidadNum = Math.max(1, Math.floor(Number(item.cantidad) || 1));
         const idFinal = generarIdIntExtUnico(existentesAcumulados, item.id);
-        const notificadoFinal = rawCorreo || String(item.notificado || item.estado || 'Registrada').trim();
+        const notificadoFinal = rawCorreo || String(item.notificado || 'Registrada').trim() || 'Registrada';
+        const estadoFinal = ESTADO_INICIAL_GENERAL;
 
         const payload = {
           action: 'registrar_int_ext',
@@ -367,7 +473,7 @@ export default async function handler(req, res) {
           horaEntrega: normalizarHoraEntrega(item.horaEntrega),
           observacion: String(item.observacion || '').trim(),
           notificado: notificadoFinal,
-          estado: notificadoFinal,
+          estado: estadoFinal,
         };
 
         let syncedToDrive = false;

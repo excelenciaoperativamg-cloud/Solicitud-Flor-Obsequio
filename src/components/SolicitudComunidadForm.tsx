@@ -30,9 +30,10 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
-import { SolicitudComunidad, TrabajadorMaestro } from '../types';
+import { CorreoAutorizadoConfig, SolicitudComunidad, TrabajadorMaestro } from '../types';
 import { EmailNotificationResult, retryEmailSolicitudComunidadApi } from '../services/apiClient';
 import { getTodayString, formatDateSpanish, getISOWeekNumber } from '../utils/dateUtils';
+import { formatearCorreosFijos } from '../utils/correosAutorizados';
 import type { FotoCartaUpload } from './EspecialesPersonalForm';
 
 interface SolicitudComunidadFormProps {
@@ -59,6 +60,7 @@ interface SolicitudComunidadFormProps {
   }>;
   onRecargarSolicitudComunidad?: () => Promise<void>;
   onCerrarSesion?: () => void;
+  correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
 const ENTIDADES_BASE_SC = ['Comunidad', 'Iglesia', 'Alcaldía', 'Policía', 'GHT'] as const;
@@ -204,8 +206,13 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
   onGuardarSolicitudComunidad,
   onRecargarSolicitudComunidad,
   onCerrarSesion,
+  correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
+  const correosFijosLista = correosFijosConfig?.correos || [];
+  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
+  const tieneCorreosFijosActivos =
+    correosFijosLista.length > 0 && correosFijosConfig?.soloFijos !== false;
 
   // Entidades con persistencia para opciones agregadas
   const [entidadesPersonalizadas, setEntidadesPersonalizadas] = useState<string[]>(() => {
@@ -264,6 +271,12 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
   const [recargandoTabla, setRecargandoTabla] = useState(false);
+
+  useEffect(() => {
+    if (!tieneCorreosFijosActivos && correosFijosTexto) {
+      setCorreoNotificacion((prev) => (prev.trim() ? prev : correosFijosTexto));
+    }
+  }, [tieneCorreosFijosActivos, correosFijosTexto]);
 
   useEffect(() => {
     try {
@@ -509,14 +522,16 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
         'Ingrese un Correo de confirmación válido (ej. micorreo@gmail.com).';
     }
 
-    const parsedCorreos = parsearListaCorreos(correoNotificacion);
-    if (!correoNotificacion.trim()) {
-      errs.correoNotificacion = 'Ingrese el correo electrónico para enviar la notificación.';
-    } else if (parsedCorreos.invalidos.length > 0 || parsedCorreos.correos.length === 0) {
-      errs.correoNotificacion =
-        parsedCorreos.invalidos.length > 0
-          ? `Correo(s) con formato inválido: ${parsedCorreos.invalidos.join(', ')}`
-          : 'Ingrese un correo electrónico válido.';
+    if (!tieneCorreosFijosActivos) {
+      const parsedCorreos = parsearListaCorreos(correoNotificacion);
+      if (!correoNotificacion.trim()) {
+        errs.correoNotificacion = 'Ingrese el correo electrónico para enviar la notificación.';
+      } else if (parsedCorreos.invalidos.length > 0 || parsedCorreos.correos.length === 0) {
+        errs.correoNotificacion =
+          parsedCorreos.invalidos.length > 0
+            ? `Correo(s) con formato inválido: ${parsedCorreos.invalidos.join(', ')}`
+            : 'Ingrese un correo electrónico válido.';
+      }
     }
 
     if (!fotoCarta) {
@@ -538,7 +553,7 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(getTodayString());
     setCorreoConfirmacion('');
-    setCorreoNotificacion('');
+    setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
     setFotoCarta(null);
     setErrorFoto('');
     setErrores({});
@@ -566,8 +581,9 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
         }
       }
 
-      const parsedCorreos = parsearListaCorreos(correoNotificacion);
-      const correoLimpio = parsedCorreos.normalizado;
+      const correoLimpio = tieneCorreosFijosActivos
+        ? correosFijosTexto
+        : parsearListaCorreos(correoNotificacion).normalizado;
       const correoConfirmacionLimpio = correoConfirmacion.trim();
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
@@ -639,6 +655,7 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
     const correoDestino =
       emailResultado?.to ||
       solicitudesExitosas[0]?.notificado ||
+      correosFijosTexto ||
       solicitudesExitosas[0]?.correoConfirmacion ||
       '';
     if (!correoDestino || !correoDestino.includes('@')) return;
@@ -1820,33 +1837,47 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
               >
                 <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
                 <span>Notificado (correo electrónico)</span>
-                <span className="text-[#E60000]">*</span>
+                {!tieneCorreosFijosActivos && <span className="text-[#E60000]">*</span>}
               </label>
-              <input
-                id="sc-notificado"
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                value={correoNotificacion}
-                onChange={(e) => {
-                  setCorreoNotificacion(e.target.value);
-                  setErrores((prev) => {
-                    const next = { ...prev };
-                    delete next.correoNotificacion;
-                    return next;
-                  });
-                }}
-                placeholder="Ej. correo@mg-consultores.com (separe con coma si son varios)"
-                className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
-                  errores.correoNotificacion
-                    ? 'border-rose-400 bg-rose-50/40 text-slate-900'
-                    : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
-                }`}
-              />
-              {errores.correoNotificacion && (
-                <p className="text-[11px] text-[#E60000] font-semibold mt-1">
-                  {errores.correoNotificacion}
-                </p>
+
+              {tieneCorreosFijosActivos ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#0a2958] break-all">
+                    {correosFijosTexto}
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Destinatarios fijos configurados en Correos Autorizados.
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <input
+                    id="sc-notificado"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={correoNotificacion}
+                    onChange={(e) => {
+                      setCorreoNotificacion(e.target.value);
+                      setErrores((prev) => {
+                        const next = { ...prev };
+                        delete next.correoNotificacion;
+                        return next;
+                      });
+                    }}
+                    placeholder="Ej. correo@mg-consultores.com (separe con coma si son varios)"
+                    className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
+                      errores.correoNotificacion
+                        ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                        : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                    }`}
+                  />
+                  {errores.correoNotificacion && (
+                    <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                      {errores.correoNotificacion}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>

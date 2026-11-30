@@ -23,13 +23,14 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
-import { EspecialPersonal, TrabajadorMaestro } from '../types';
+import { CorreoAutorizadoConfig, EspecialPersonal, TrabajadorMaestro } from '../types';
 import {
   EmailNotificationResult,
   EstadoEspecialPersonal,
   retryEmailEspecialesPersonalApi,
   notifyRespuestaEspecialPersonalApi,
 } from '../services/apiClient';
+import { formatearCorreosFijos, parsearCorreosTexto } from '../utils/correosAutorizados';
 import {
   getTodayString,
   formatDateSpanish,
@@ -75,16 +76,9 @@ interface EspecialesPersonalFormProps {
     emailNotification?: EmailNotificationResult;
   }>;
   onRecargarEspecialPersonal?: () => Promise<void>;
-  onActualizarEstadoEspecialPersonal?: (
-    id: string,
-    estado: EstadoEspecialPersonal
-  ) => Promise<{
-    success: boolean;
-    error?: string;
-    pendingAppsScriptUpdate?: boolean;
-  }>;
   onRecargarMaestro?: () => Promise<void>;
   onCerrarSesion?: () => void;
+  correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
 const ROSA_VARIANTES_EP = ['Rosa (Color)', 'Rosa (Roja)', 'Bouquet'] as const;
@@ -99,6 +93,7 @@ const PRODUCTOS_EP = [
 ] as const;
 const COLORES_BASE_EP = ['Rosado', 'Blanco', 'Amarillo', 'Naranja'] as const;
 const MAX_SOLICITUDES_POR_ANO_EP = 2;
+const MAX_RAMOS_POR_PRODUCTO_EP = 10;
 const MOTIVOS_BASE_EP = [
   'Matrimonio',
   '15 años',
@@ -203,9 +198,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   needsAppsScriptUpdate = false,
   onGuardarEspecialPersonal,
   onRecargarEspecialPersonal,
-  onActualizarEstadoEspecialPersonal,
   onRecargarMaestro,
   onCerrarSesion,
+  correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
   const fechaMinimaEntrega = useMemo(
@@ -215,6 +210,20 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const verRegistros = puedeVerRegistrosEspecialesPersonal(sesion);
   const verTodosRegistros = puedeVerTodosRegistrosEspecialesPersonal(sesion);
   const puedeEditarEstado = puedeEditarEstadoEspecialesPersonal(sesion);
+
+  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
+  const correoNotificadoDefecto = correosFijosTexto || CORREO_NOTIFICADO_FIJO_EP;
+  const correosSonFijos =
+    correosFijosConfig?.soloFijos !== false && Boolean(correoNotificadoDefecto);
+  const [correoNotificadoManual, setCorreoNotificadoManual] = useState(
+    () => correoNotificadoDefecto
+  );
+
+  useEffect(() => {
+    if (!correosSonFijos && correoNotificadoDefecto) {
+      setCorreoNotificadoManual((prev) => (prev.trim() ? prev : correoNotificadoDefecto));
+    }
+  }, [correosSonFijos, correoNotificadoDefecto]);
 
   // Cédula manual de respaldo solo si el Maestro aún no tiene cédula cargada para la sesión
   const [cedulaManual, setCedulaManual] = useState('');
@@ -274,42 +283,11 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const [recargandoTabla, setRecargandoTabla] = useState(false);
 
   // Edición de Estado (Administrador y ANALISTA GESTIÓN HUMANA)
-  const [actualizandoEstadoId, setActualizandoEstadoId] = useState<string | null>(null);
   const [enviandoRespuestaId, setEnviandoRespuestaId] = useState<string | null>(null);
   const [feedbackEstado, setFeedbackEstado] = useState<{
     type: 'success' | 'error' | 'warning';
     text: string;
   } | null>(null);
-
-  const handleCambiarEstadoSolicitud = async (
-    s: EspecialPersonal,
-    nuevoEstado: EstadoEspecialPersonal
-  ) => {
-    if (!onActualizarEstadoEspecialPersonal) return;
-    const estadoAnterior = s.estado || ESTADO_INICIAL_EP;
-    if (nuevoEstado === estadoAnterior) return;
-
-    setActualizandoEstadoId(s.id);
-    setFeedbackEstado(null);
-    try {
-      const res = await onActualizarEstadoEspecialPersonal(s.id, nuevoEstado);
-      if (res.success) {
-        setFeedbackEstado({
-          type: res.pendingAppsScriptUpdate ? 'warning' : 'success',
-          text: res.pendingAppsScriptUpdate
-            ? `Estado de ${s.id} cambiado a "${nuevoEstado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets.`
-            : `Estado de ${s.id} actualizado a "${nuevoEstado}" en Google Sheets.`,
-        });
-      } else {
-        setFeedbackEstado({
-          type: 'error',
-          text: res.error || `No se pudo actualizar el estado de ${s.id}.`,
-        });
-      }
-    } finally {
-      setActualizandoEstadoId(null);
-    }
-  };
 
   const handleEnviarRespuestaCorreo = async (
     s: EspecialPersonal,
@@ -327,7 +305,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       if (res.sent) {
         setFeedbackEstado({
           type: 'success',
-          text: `Respuesta enviada a ${s.correoConfirmacion} (CC: ${CORREO_NOTIFICADO_FIJO_EP}) para ${s.id}.`,
+          text: `Respuesta enviada a ${s.correoConfirmacion} (CC: ${s.notificado || correoNotificadoDefecto}) para ${s.id}.`,
         });
       } else {
         setFeedbackEstado({
@@ -683,6 +661,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         if (!productosCantidades[prod] || Number.isNaN(cantNum) || cantNum < 1) {
           errs[`cant_${prod}`] = `Ingrese una cantidad válida (mínimo 1) para ${prod}.`;
           errs.cantidad = 'Revise las cantidades ingresadas por producto.';
+        } else if (cantNum > MAX_RAMOS_POR_PRODUCTO_EP) {
+          errs[`cant_${prod}`] = `La cantidad máxima permitida por producto es de ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`;
+          errs.cantidad = `La cantidad máxima permitida por producto es de ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`;
         }
       }
     }
@@ -713,6 +694,16 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         : 'El correo electrónico ingresado no tiene un formato válido.';
     }
 
+    if (!correosSonFijos) {
+      const parsedManual = parsearCorreosTexto(correoNotificadoManual);
+      if (!correoNotificadoManual.trim() || parsedManual.correos.length === 0) {
+        errs.correoNotificadoManual =
+          'Ingrese al menos un correo electrónico válido para Notificado.';
+      } else if (parsedManual.invalidos.length > 0) {
+        errs.correoNotificadoManual = `Correo(s) con formato inválido: ${parsedManual.invalidos.join(', ')}`;
+      }
+    }
+
     setErrores(errs);
     return Object.keys(errs).length === 0;
   };
@@ -729,6 +720,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(fechaMinimaEntrega);
     setCorreoConfirmacion('');
+    setCorreoNotificadoManual(correoNotificadoDefecto);
     setErrores({});
   };
 
@@ -777,6 +769,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       }
 
       const correoPersonal = normalizarCorreoIndividual(correoConfirmacion).correo;
+      const correoNotificadoFinal = correosSonFijos
+        ? correoNotificadoDefecto
+        : parsearCorreosTexto(correoNotificadoManual).normalizado || correoNotificadoDefecto;
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
       const colorAGuardar = soloRosaRoja ? '' : colorFinal;
@@ -789,21 +784,24 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         sede: sedeBeneficiario,
         producto: prod,
         color: colorAGuardar,
-        cantidad: Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1)),
+        cantidad: Math.min(
+          MAX_RAMOS_POR_PRODUCTO_EP,
+          Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1))
+        ),
         motivo: motivoFinal,
         semana: semanaStr,
         fechaEntrega,
         correoConfirmacion: correoPersonal,
         observacion: '',
         fotoCarta: '',
-        notificado: CORREO_NOTIFICADO_FIJO_EP,
+        notificado: correoNotificadoFinal,
         estado: ESTADO_INICIAL_EP,
         creadoEn: Date.now() + idx,
       }));
 
       const res = await onGuardarEspecialPersonal(
         listaSolicitudes,
-        CORREO_NOTIFICADO_FIJO_EP,
+        correoNotificadoFinal,
         null
       );
 
@@ -842,9 +840,11 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     if (solicitudesExitosas.length === 0) return;
     setReintentandoCorreo(true);
     try {
+      const correoDestino =
+        emailResultado?.to || solicitudesExitosas[0]?.notificado || correoNotificadoDefecto;
       const resMail = await retryEmailEspecialesPersonalApi(
         solicitudesExitosas,
-        CORREO_NOTIFICADO_FIJO_EP
+        correoDestino
       );
       setEmailResultado(resMail);
     } finally {
@@ -1158,7 +1158,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500 shrink-0">Notificado:</span>
                 <span className="font-bold text-emerald-700 break-all text-right">
-                  {primeraExitosa.notificado || CORREO_NOTIFICADO_FIJO_EP}
+                  {primeraExitosa.notificado || correoNotificadoDefecto}
                 </span>
               </div>
             </div>
@@ -1307,13 +1307,13 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 </span>
               </div>
 
-              {/* 1. DATOS DEL COLABORADOR (DESDE HOJA MAESTRO DE LA SESIÓN) */}
+              {/* 1. DATOS DEL TRABAJADOR (DESDE HOJA MAESTRO DE LA SESIÓN) */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-[#0a2958]" />
                 <h3 className="text-sm font-extrabold text-[#0a2958] uppercase tracking-wider">
-                  1. DATOS DEL COLABORADOR
+                  1. DATOS DEL TRABAJADOR
                 </h3>
               </div>
 
@@ -1534,12 +1534,14 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                             {activoVar && (
                               <div className="mt-2 pt-2 border-t border-slate-100">
                                 <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                                  Cantidad <span className="text-[#E60000]">*</span>
+                                  Cantidad (máx. {MAX_RAMOS_POR_PRODUCTO_EP}){' '}
+                                  <span className="text-[#E60000]">*</span>
                                 </label>
                                 <input
                                   type="text"
                                   inputMode="numeric"
                                   pattern="[0-9]*"
+                                  maxLength={2}
                                   value={cantValorVar}
                                   onChange={(e) => cambiarCantidadProducto(variante, e.target.value)}
                                   placeholder="Ej: 1"
@@ -1605,12 +1607,14 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                       {activo && (
                         <div className="mt-3 pt-2.5 border-t border-slate-200/80">
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                            Cantidad <span className="text-[#E60000]">*</span>
+                            Cantidad (máx. {MAX_RAMOS_POR_PRODUCTO_EP}){' '}
+                            <span className="text-[#E60000]">*</span>
                           </label>
                           <input
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
+                            maxLength={2}
                             value={cantValor}
                             onChange={(e) => cambiarCantidadProducto(prod, e.target.value)}
                             placeholder="Ej: 1"
@@ -1984,21 +1988,54 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               </div>
             </div>
 
-            {/* Notificado (destinatario fijo para revisión y respuesta) */}
+            {/* Notificado (configurado en Correos Autorizados) */}
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                 <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
                 <span>Notificado (correo electrónico)</span>
+                {!correosSonFijos && <span className="text-[#E60000]">*</span>}
               </label>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#0a2958] break-all">
-                  {CORREO_NOTIFICADO_FIJO_EP}
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium">
-                  Destinatario fijo para aprobación y respuesta al Correo de confirmación.
-                </span>
-              </div>
+              {correosSonFijos ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#0a2958] break-all">
+                    {correoNotificadoDefecto}
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Destinatario fijo configurado en Correos Autorizados para aprobación y respuesta.
+                  </span>
+                </div>
+              ) : (
+                <div>
+                  <input
+                    type="text"
+                    inputMode="email"
+                    value={correoNotificadoManual}
+                    onChange={(e) => {
+                      setCorreoNotificadoManual(e.target.value);
+                      setErrores((prev) => {
+                        const next = { ...prev };
+                        delete next.correoNotificadoManual;
+                        return next;
+                      });
+                    }}
+                    placeholder="Ej. angela.garcia@mg-consultores.com"
+                    className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
+                      errores.correoNotificadoManual
+                        ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                        : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                    }`}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Puede ingresar uno o varios correos separados por coma (,).
+                  </p>
+                  {errores.correoNotificadoManual && (
+                    <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                      {errores.correoNotificadoManual}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -2260,7 +2297,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               ) : (
                 solicitudesFiltradas.map((s, idx) => {
                   const estadoMostrar = s.estado || ESTADO_INICIAL_EP;
-                  const notificadoMostrar = s.notificado || CORREO_NOTIFICADO_FIJO_EP;
+                  const notificadoMostrar = s.notificado || correoNotificadoDefecto;
                   return (
                     <tr key={`${s.id}-${s.cedula}-${idx}`} className="hover:bg-slate-50/80">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#0a2958] whitespace-nowrap">
@@ -2294,73 +2331,43 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                       >
                         {s.correoConfirmacion || '—'}
                       </td>
-                      {puedeEditarEstado && onActualizarEstadoEspecialPersonal ? (
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <select
-                              aria-label={`Estado de solicitud ${s.id}`}
-                              value={estadoMostrar}
-                              disabled={actualizandoEstadoId === s.id}
-                              onChange={(e) =>
-                                handleCambiarEstadoSolicitud(
-                                  s,
-                                  e.target.value as EstadoEspecialPersonal
-                                )
-                              }
-                              className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
-                                esEstadoPendienteAprobacion(estadoMostrar)
-                                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                                  : esEstadoNoAprobado(estadoMostrar)
-                                  ? 'bg-rose-50 border-rose-300 text-rose-800'
-                                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              }`}
-                            >
-                              <option value="Pendiente Aprobación">Pendiente Aprobación</option>
-                              <option value="Aprobado">Aprobado</option>
-                              <option value="No Aprobado">No Aprobado</option>
-                            </select>
-                            {actualizandoEstadoId === s.id && (
-                              <RefreshCw className="w-3.5 h-3.5 text-[#0a2958] animate-spin shrink-0" />
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`font-bold ${
+                              esEstadoPendienteAprobacion(estadoMostrar)
+                                ? 'text-amber-700'
+                                : esEstadoNoAprobado(estadoMostrar)
+                                ? 'text-rose-700'
+                                : 'text-emerald-700'
+                            }`}
+                          >
+                            {estadoMostrar}
+                          </span>
+                          {puedeEditarEstado &&
+                            (estadoMostrar === 'Aprobado' || estadoMostrar === 'No Aprobado') &&
+                            s.correoConfirmacion && (
+                              <button
+                                type="button"
+                                disabled={enviandoRespuestaId === s.id}
+                                onClick={() =>
+                                  handleEnviarRespuestaCorreo(
+                                    s,
+                                    estadoMostrar as EstadoEspecialPersonal
+                                  )
+                                }
+                                title={`Enviar respuesta al Correo de confirmación (${s.correoConfirmacion})`}
+                                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#0a2958]/10 text-[#0a2958] transition cursor-pointer disabled:opacity-50"
+                              >
+                                {enviandoRespuestaId === s.id ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Mail className="w-3.5 h-3.5" />
+                                )}
+                              </button>
                             )}
-                            {(estadoMostrar === 'Aprobado' || estadoMostrar === 'No Aprobado') &&
-                              s.correoConfirmacion && (
-                                <button
-                                  type="button"
-                                  disabled={
-                                    enviandoRespuestaId === s.id ||
-                                    actualizandoEstadoId === s.id
-                                  }
-                                  onClick={() =>
-                                    handleEnviarRespuestaCorreo(
-                                      s,
-                                      estadoMostrar as EstadoEspecialPersonal
-                                    )
-                                  }
-                                  title={`Enviar respuesta al Correo de confirmación (${s.correoConfirmacion})`}
-                                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#0a2958]/10 text-[#0a2958] transition cursor-pointer disabled:opacity-50"
-                                >
-                                  {enviandoRespuestaId === s.id ? (
-                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Mail className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              )}
-                          </div>
-                        </td>
-                      ) : (
-                        <td
-                          className={`py-2.5 px-3 whitespace-nowrap font-bold ${
-                            esEstadoPendienteAprobacion(estadoMostrar)
-                              ? 'text-amber-700'
-                              : esEstadoNoAprobado(estadoMostrar)
-                              ? 'text-rose-700'
-                              : 'text-emerald-700'
-                          }`}
-                        >
-                          {estadoMostrar}
-                        </td>
-                      )}
+                        </div>
+                      </td>
                       <td
                         className="py-2.5 px-3 font-semibold text-emerald-700 max-w-[220px] truncate"
                         title={notificadoMostrar}

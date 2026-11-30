@@ -4,15 +4,17 @@ import {
   saveCartaLocalFile,
   readCartaLocalFile,
   getDriveConfigStorage,
-  getMaestroStorage,
   callAppsScript,
+  verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
+import { obtenerCorreosFijosForm } from './correos-autorizados.js';
 
 const CORREO_NOTIFICADO_FIJO_EP = 'angela.garcia@mg-consultores.com';
 const ESTADO_INICIAL_EP = 'Pendiente Aprobación';
 const ESTADOS_PERMITIDOS_EP = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
 
 const MAX_SOLICITUDES_POR_ANO_EP = 2;
+const MAX_RAMOS_POR_PRODUCTO_EP = 10;
 
 function normalizarTextoComp(raw) {
   return String(raw || '')
@@ -66,34 +68,6 @@ function esSolicitudDelUsuario(solicitud, usuarioNombre, cedula) {
   const usuSol = normalizarTextoComp(solicitud?.usuario);
   const nomSol = normalizarTextoComp(solicitud?.nombre);
   return (usuSol && usuSol === nomUser) || (nomSol && nomSol === nomUser);
-}
-
-function esCargoAutorizadoEstado(cargoRaw) {
-  const cargo = normalizarTextoComp(cargoRaw);
-  if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('HUMANA')) {
-    return true;
-  }
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
-}
-
-function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
-  const cod = String(usuarioCodigo || '').trim().toUpperCase();
-  if (cod) {
-    const maestro = getMaestroStorage();
-    if (Array.isArray(maestro) && maestro.length > 0) {
-      const encontrado = maestro.find(
-        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
-      );
-      if (encontrado) {
-        return esCargoAutorizadoEstado(encontrado.cargo);
-      }
-    }
-  }
-  return esCargoAutorizadoEstado(usuarioCargo);
 }
 
 function normalizarEspecialPersonal(s) {
@@ -230,13 +204,24 @@ export default async function handler(req, res) {
         const correoConfRetry = String(
           itemsRetry[0]?.correoConfirmacion || body?.correoConfirmacion || ''
         ).trim();
+        const cfgCorreosEp = obtenerCorreosFijosForm('especiales-personal');
+        let destinoRetry = cfgCorreosEp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
+        if (!cfgCorreosEp.soloFijos) {
+          const candRetry = String(
+            body?.correoNotificacion || itemsRetry[0]?.notificado || ''
+          ).trim();
+          const parsedRetry = parsearCorreos(candRetry);
+          if (parsedRetry.esValido) {
+            destinoRetry = parsedRetry.normalizado;
+          }
+        }
         if (!driveCfg.webhookUrl) {
           return res.status(200).json({
             success: true,
             emailNotification: {
               requested: true,
               sent: false,
-              to: CORREO_NOTIFICADO_FIJO_EP,
+              to: destinoRetry,
               error: 'No hay URL de webhook de Google Apps Script configurada.',
             },
           });
@@ -244,7 +229,7 @@ export default async function handler(req, res) {
         try {
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_especial_personal',
-            correoDestino: CORREO_NOTIFICADO_FIJO_EP,
+            correoDestino: destinoRetry,
             correoConfirmacion: correoConfRetry,
             items: itemsRetry,
           });
@@ -253,7 +238,7 @@ export default async function handler(req, res) {
             emailNotification: {
               requested: true,
               sent: !!mailRes?.emailSent,
-              to: mailRes?.to || CORREO_NOTIFICADO_FIJO_EP,
+              to: mailRes?.to || destinoRetry,
               senderEmail: mailRes?.senderEmail || '',
               quotaRemaining:
                 typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
@@ -272,7 +257,7 @@ export default async function handler(req, res) {
             emailNotification: {
               requested: true,
               sent: false,
-              to: CORREO_NOTIFICADO_FIJO_EP,
+              to: destinoRetry,
               error: formatearErrorCorreo(mailErr?.message || mailErr),
             },
           });
@@ -400,9 +385,13 @@ export default async function handler(req, res) {
             });
           }
 
+          const cfgCorreosResp = obtenerCorreosFijosForm('especiales-personal');
+          const correoCcResp = cfgCorreosResp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_respuesta_especial_personal',
             item: itemResp,
+            cc: correoCcResp,
+            replyTo: correoCcResp.split(',')[0]?.trim() || CORREO_NOTIFICADO_FIJO_EP,
           });
           return res.status(200).json({
             success: true,
@@ -467,7 +456,21 @@ export default async function handler(req, res) {
         });
       }
 
-      const rawCorreo = CORREO_NOTIFICADO_FIJO_EP;
+      const cfgCorreosEp = obtenerCorreosFijosForm('especiales-personal');
+      let rawCorreo = cfgCorreosEp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
+      if (!cfgCorreosEp.soloFijos) {
+        const candNotif = String(itemsInput[0]?.notificado || body?.correoNotificacionManual || '').trim();
+        if (candNotif) {
+          const parsedNotif = parsearCorreos(candNotif);
+          if (!parsedNotif.esValido) {
+            return res.status(400).json({
+              success: false,
+              error: 'Uno o más correos electrónicos de notificación no tienen un formato válido.',
+            });
+          }
+          rawCorreo = parsedNotif.normalizado;
+        }
+      }
 
       const esSoloRosaRoja =
         itemsInput.length === 1 &&
@@ -486,6 +489,19 @@ export default async function handler(req, res) {
           return res.status(400).json({
             success: false,
             error: 'Faltan campos obligatorios para registrar en Especiales Personal.',
+          });
+        }
+
+        const cantItem = Number(item.cantidad);
+        if (
+          !Number.isFinite(cantItem) ||
+          !Number.isInteger(cantItem) ||
+          cantItem < 1 ||
+          cantItem > MAX_RAMOS_POR_PRODUCTO_EP
+        ) {
+          return res.status(400).json({
+            success: false,
+            error: `La cantidad por producto en Especiales Personal debe ser entre 1 y ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`,
           });
         }
 
@@ -715,7 +731,7 @@ export default async function handler(req, res) {
         try {
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_especial_personal',
-            correoDestino: CORREO_NOTIFICADO_FIJO_EP,
+            correoDestino: rawCorreo,
             correoConfirmacion: correoConfirmacionValido,
             items: creadas,
             fotoCartaBase64: cleanB64 && cleanB64.length < 2500000 ? cleanB64 : '',

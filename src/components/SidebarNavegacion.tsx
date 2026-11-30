@@ -18,6 +18,7 @@ import {
   Gift,
   ShieldCheck,
   Layers,
+  MailCheck,
 } from 'lucide-react';
 import { TrabajadorMaestro, PermisosFormulariosMap } from '../types';
 import { DriveConfig } from '../services/apiClient';
@@ -45,7 +46,8 @@ export type TabNavegacion =
   | 'solicitudes'
   | 'consolidado'
   | 'maestro'
-  | 'permisos';
+  | 'permisos'
+  | 'correos-autorizados';
 
 interface SidebarNavegacionProps {
   activeTab: TabNavegacion;
@@ -116,6 +118,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
   const consolidadoActivo = activeTab === 'consolidado';
   const maestroActivo = activeTab === 'maestro';
   const permisosActivo = activeTab === 'permisos';
+  const correosActivo = activeTab === 'correos-autorizados';
 
   const iniciales = obtenerIniciales(sesion.nombre);
 
@@ -726,6 +729,25 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                 >
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   {!colapsado && <span className="truncate">Permisos Formularios</span>}
+                </button>
+              )}
+
+              {esAdminSistema && (
+                <button
+                  type="button"
+                  onClick={() => manejarSeleccion('correos-autorizados')}
+                  aria-current={correosActivo ? 'page' : undefined}
+                  title="Correos Autorizados"
+                  className={`w-full flex items-center ${
+                    colapsado ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2.5'
+                  } rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    correosActivo
+                      ? 'bg-[#E60000] text-white shadow-sm'
+                      : 'text-slate-100 hover:bg-white/10'
+                  }`}
+                >
+                  <MailCheck className="w-4 h-4 shrink-0" />
+                  {!colapsado && <span className="truncate">Correos Autorizados</span>}
                 </button>
               )}
 

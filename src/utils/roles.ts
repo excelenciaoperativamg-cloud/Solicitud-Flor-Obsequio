@@ -421,3 +421,16 @@ export function puedeVerConsolidado(
 ): boolean {
   return evaluarPermisoFormulario(trabajador, 'consolidado', permisosMap);
 }
+
+export function puedeEditarEstadoConsolidado(
+  trabajador?: TrabajadorMaestro | null,
+  permisosMap?: PermisosFormulariosMap | null
+): boolean {
+  if (!trabajador) return false;
+  return (
+    esAdministradorSistema(trabajador) ||
+    esAnalistaGestionHumana(trabajador) ||
+    puedeVerConsolidado(trabajador, permisosMap)
+  );
+}
+

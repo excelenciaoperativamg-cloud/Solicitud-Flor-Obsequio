@@ -20,10 +20,16 @@ import {
   Mail,
   Plus,
   Building2,
+  Clock,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
-import { ObsequioVisitante, TrabajadorMaestro } from '../types';
+import {
+  CorreoAutorizadoConfig,
+  EstadoSolicitudGeneral,
+  ObsequioVisitante,
+  TrabajadorMaestro,
+} from '../types';
 import { EmailNotificationResult, retryEmailObsequioVisitantesApi } from '../services/apiClient';
 import {
   getTodayString,
@@ -32,6 +38,7 @@ import {
   getISOWeekNumber,
   addDaysToDateString,
 } from '../utils/dateUtils';
+import { formatearCorreosFijos } from '../utils/correosAutorizados';
 
 interface ObsequioVisitantesFormProps {
   sesion: TrabajadorMaestro;
@@ -55,13 +62,48 @@ interface ObsequioVisitantesFormProps {
   }>;
   onRecargarObsequioVisitantes?: () => Promise<void>;
   onCerrarSesion?: () => void;
+  correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
 const EMPRESAS_BASE_OV = ['GHT'] as const;
 const STORAGE_EMPRESAS_OV_KEY = 'sfo_empresas_obsequio_visitantes_custom';
 const PRODUCTOS_OV = ['Rosa', 'Alstroemeria', 'Clavel', 'Gypso'] as const;
 const MOTIVO_FIJO_OV = 'Visitante';
+const ESTADO_INICIAL_OV: EstadoSolicitudGeneral = 'Pendiente Aprobación';
 const EMAIL_ITEM_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizarTextoEstadoOV(raw?: string): string {
+  return String(raw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function esEstadoPendienteAprobacion(estado?: string): boolean {
+  return normalizarTextoEstadoOV(estado) === 'PENDIENTE APROBACION';
+}
+
+function esEstadoNoAprobado(estado?: string): boolean {
+  return normalizarTextoEstadoOV(estado) === 'NO APROBADO';
+}
+
+function obtenerEstadoRealOV(s: ObsequioVisitante): EstadoSolicitudGeneral {
+  const raw = String(s.estado || '').trim();
+  if (!raw || raw.includes('@')) return ESTADO_INICIAL_OV;
+  const norm = normalizarTextoEstadoOV(raw);
+  if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
+  if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  if (norm === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
+  return ESTADO_INICIAL_OV;
+}
+
+function obtenerNotificadoRealOV(s: ObsequioVisitante): string {
+  if (s.notificado && String(s.notificado).trim()) return String(s.notificado).trim();
+  if (s.estado && String(s.estado).includes('@')) return String(s.estado).trim();
+  return 'Registrada';
+}
 
 function inferirSedePorProducto(producto: string): string {
   const p = String(producto || '').trim().toLowerCase();
@@ -120,12 +162,17 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   onGuardarObsequioVisitante,
   onRecargarObsequioVisitantes,
   onCerrarSesion,
+  correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
   const fechaMaximaEntrega = useMemo(
     () => addDaysToDateString(fechaSolicitud, 1),
     [fechaSolicitud]
   );
+  const correosFijosLista = correosFijosConfig?.correos || [];
+  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
+  const tieneCorreosFijosActivos =
+    correosFijosLista.length > 0 && correosFijosConfig?.soloFijos !== false;
 
   const [nombreVisitante, setNombreVisitante] = useState('');
   const [empresasPersonalizadas, setEmpresasPersonalizadas] = useState<string[]>(() => {
@@ -159,6 +206,12 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
   const [recargandoTabla, setRecargandoTabla] = useState(false);
+
+  useEffect(() => {
+    if (!tieneCorreosFijosActivos && correosFijosTexto) {
+      setCorreoNotificacion((prev) => (prev.trim() ? prev : correosFijosTexto));
+    }
+  }, [tieneCorreosFijosActivos, correosFijosTexto]);
 
   useEffect(() => {
     try {
@@ -308,14 +361,16 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       )}.`;
     }
 
-    const parsedCorreos = parsearListaCorreos(correoNotificacion);
-    if (!correoNotificacion.trim()) {
-      errs.correoNotificacion = 'Ingrese el correo electrónico para enviar la notificación.';
-    } else if (parsedCorreos.invalidos.length > 0 || parsedCorreos.correos.length === 0) {
-      errs.correoNotificacion =
-        parsedCorreos.invalidos.length > 0
-          ? `Correo(s) con formato inválido: ${parsedCorreos.invalidos.join(', ')}`
-          : 'Ingrese un correo electrónico válido.';
+    if (!tieneCorreosFijosActivos) {
+      const parsedCorreos = parsearListaCorreos(correoNotificacion);
+      if (!correoNotificacion.trim()) {
+        errs.correoNotificacion = 'Ingrese el correo electrónico para enviar la notificación.';
+      } else if (parsedCorreos.invalidos.length > 0 || parsedCorreos.correos.length === 0) {
+        errs.correoNotificacion =
+          parsedCorreos.invalidos.length > 0
+            ? `Correo(s) con formato inválido: ${parsedCorreos.invalidos.join(', ')}`
+            : 'Ingrese un correo electrónico válido.';
+      }
     }
 
     setErrores(errs);
@@ -330,7 +385,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     setProductosCantidades({});
     setFechaEntrega(getTodayString());
     setObservacion('');
-    setCorreoNotificacion('');
+    setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
     setErrores({});
   };
 
@@ -350,8 +405,9 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     setErrores({});
 
     try {
-      const parsedCorreos = parsearListaCorreos(correoNotificacion);
-      const correoLimpio = parsedCorreos.normalizado;
+      const correoLimpio = tieneCorreosFijosActivos
+        ? correosFijosTexto
+        : parsearListaCorreos(correoNotificacion).normalizado;
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
 
@@ -372,7 +428,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
           fechaEntrega,
           observacion: observacion.trim(),
           notificado: correoLimpio || 'Registrada',
-          estado: correoLimpio || 'Registrada',
+          estado: ESTADO_INICIAL_OV,
           creadoEn: Date.now() + idx,
         })
       );
@@ -413,7 +469,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   const handleReintentarCorreo = async () => {
     if (solicitudesExitosas.length === 0) return;
     const correoDestino =
-      emailResultado?.to || solicitudesExitosas[0]?.notificado || '';
+      emailResultado?.to || solicitudesExitosas[0]?.notificado || correosFijosTexto || '';
     if (!correoDestino || !correoDestino.includes('@')) return;
 
     setReintentandoCorreo(true);
@@ -475,7 +531,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
         s.producto.toLowerCase().includes(q) ||
         (s.motivo || '').toLowerCase().includes(q) ||
         (s.observacion || '').toLowerCase().includes(q) ||
-        (s.notificado || '').toLowerCase().includes(q)
+        obtenerEstadoRealOV(s).toLowerCase().includes(q) ||
+        obtenerNotificadoRealOV(s).toLowerCase().includes(q)
       );
     });
   }, [obsequioVisitantes, busquedaTabla, filtroSemana, productosFiltro]);
@@ -509,7 +566,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       Semana: s.semana,
       'Fecha Entrega': s.fechaEntrega,
       Observación: s.observacion || '',
-      Notificado: s.notificado || 'Registrada',
+      Estado: obtenerEstadoRealOV(s),
+      Notificado: obtenerNotificadoRealOV(s),
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -743,6 +801,18 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <span className="text-slate-500">Fecha Entrega:</span>
                 <span className="font-semibold text-slate-900">
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center gap-3">
+                <span className="text-slate-500 shrink-0">Estado:</span>
+                <span className="font-extrabold text-amber-700 text-right">
+                  {obtenerEstadoRealOV(primeraExitosa)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 shrink-0">Notificado:</span>
+                <span className="font-bold text-emerald-700 break-all text-right">
+                  {obtenerNotificadoRealOV(primeraExitosa)}
                 </span>
               </div>
               {primeraExitosa.observacion && (
@@ -1179,36 +1249,74 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               </div>
             </div>
 
-            {/* Notificado */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
-                <span>
-                  Notificado (correo electrónico) <span className="text-[#E60000]">*</span>
-                </span>
-              </label>
-              <input
-                type="text"
-                value={correoNotificacion}
-                onChange={(e) => {
-                  setCorreoNotificacion(e.target.value);
-                  setErrores((prev) => ({ ...prev, correoNotificacion: '' }));
-                }}
-                placeholder="Ej. correo1@mg-consultores.com, correo2@mg-consultores.com"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
-                  errores.correoNotificacion
-                    ? 'border-[#E60000] focus:ring-red-100'
-                    : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
-                }`}
-              />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Puede ingresar uno o varios correos separados por coma (,) para enviar la notificación completa.
-              </p>
-              {errores.correoNotificacion && (
-                <p className="text-[11px] text-[#E60000] font-semibold mt-1">
-                  {errores.correoNotificacion}
+            {/* Notificado y Estado */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
+                  <span>
+                    Notificado (correo electrónico){' '}
+                    {!tieneCorreosFijosActivos && <span className="text-[#E60000]">*</span>}
+                  </span>
+                </label>
+
+                {tieneCorreosFijosActivos ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
+                    <span className="block text-xs font-extrabold text-[#0a2958] break-all">
+                      {correosFijosTexto}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 font-medium">
+                      Destinatarios fijos configurados en Correos Autorizados.
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      value={correoNotificacion}
+                      onChange={(e) => {
+                        setCorreoNotificacion(e.target.value);
+                        setErrores((prev) => ({ ...prev, correoNotificacion: '' }));
+                      }}
+                      placeholder="Ej. correo1@mg-consultores.com, correo2@mg-consultores.com"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${
+                        errores.correoNotificacion
+                          ? 'border-[#E60000] focus:ring-red-100'
+                          : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
+                      }`}
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Puede ingresar uno o varios correos separados por coma (,) para enviar la notificación completa.
+                    </p>
+                    {errores.correoNotificacion && (
+                      <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                        {errores.correoNotificacion}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ov-estado"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Estado</span>
+                </label>
+                <input
+                  id="ov-estado"
+                  type="text"
+                  value={ESTADO_INICIAL_OV}
+                  readOnly
+                  tabIndex={-1}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-amber-200 bg-amber-50/70 font-extrabold text-amber-800 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Toda solicitud registrada inicia en estado <strong>{ESTADO_INICIAL_OV}</strong>.
                 </p>
-              )}
+              </div>
             </div>
 
             {/* Observación */}
@@ -1397,65 +1505,81 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <th className="py-3 px-3.5 whitespace-nowrap">Semana</th>
                 <th className="py-3 px-3.5 whitespace-nowrap">Fecha Ent.</th>
                 <th className="py-3 px-3.5">Observación</th>
+                <th className="py-3 px-3.5">Estado</th>
                 <th className="py-3 px-3.5">Notificado</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={15} className="py-10 text-center text-slate-400 text-xs">
                     No hay registros en Obsequio Visitantes que coincidan con los filtros.
                   </td>
                 </tr>
               ) : (
-                solicitudesFiltradas.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-3.5 font-mono font-bold text-[#0a2958] whitespace-nowrap">
-                      {s.id}
-                    </td>
-                    <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
-                      {s.fechaSolicitud}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-700 whitespace-nowrap">
-                      {s.codigo}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-semibold text-slate-800 max-w-[160px] truncate" title={s.nombre}>
-                      {s.nombre}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-bold text-[#0a2958] max-w-[160px] truncate" title={s.nombreVisitante}>
-                      {s.nombreVisitante}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-semibold text-slate-700 max-w-[140px] truncate" title={s.empresa || ''}>
-                      {s.empresa || '—'}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-bold text-[#0a2958] whitespace-nowrap">
-                      {s.sede}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
-                      {s.producto}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right font-mono tabular-nums font-bold text-[#0a2958]">
-                      {s.cantidad}
-                    </td>
-                    <td className="py-2.5 px-3.5 font-semibold text-slate-700 whitespace-nowrap">
-                      {s.motivo || MOTIVO_FIJO_OV}
-                    </td>
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#E60000] font-bold text-[11px]">
-                        Sem. {s.semana || getISOWeekNumber(s.fechaEntrega)}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700 font-medium">
-                      {s.fechaEntrega}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-slate-600 max-w-[160px] truncate" title={s.observacion}>
-                      {s.observacion || '—'}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-emerald-700 font-medium max-w-[160px] truncate" title={s.notificado || ''}>
-                      {s.notificado || 'Registrada'}
-                    </td>
-                  </tr>
-                ))
+                solicitudesFiltradas.map((s) => {
+                  const estadoMostrar = obtenerEstadoRealOV(s);
+                  const notificadoMostrar = obtenerNotificadoRealOV(s);
+                  return (
+                    <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-2.5 px-3.5 font-mono font-bold text-[#0a2958] whitespace-nowrap">
+                        {s.id}
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
+                        {s.fechaSolicitud}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                        {s.codigo}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-semibold text-slate-800 max-w-[160px] truncate" title={s.nombre}>
+                        {s.nombre}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-bold text-[#0a2958] max-w-[160px] truncate" title={s.nombreVisitante}>
+                        {s.nombreVisitante}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-semibold text-slate-700 max-w-[140px] truncate" title={s.empresa || ''}>
+                        {s.empresa || '—'}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-bold text-[#0a2958] whitespace-nowrap">
+                        {s.sede}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
+                        {s.producto}
+                      </td>
+                      <td className="py-2.5 px-3.5 text-right font-mono tabular-nums font-bold text-[#0a2958]">
+                        {s.cantidad}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-semibold text-slate-700 whitespace-nowrap">
+                        {s.motivo || MOTIVO_FIJO_OV}
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#E60000] font-bold text-[11px]">
+                          Sem. {s.semana || getISOWeekNumber(s.fechaEntrega)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700 font-medium">
+                        {s.fechaEntrega}
+                      </td>
+                      <td className="py-2.5 px-3.5 text-slate-600 max-w-[160px] truncate" title={s.observacion}>
+                        {s.observacion || '—'}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3.5 whitespace-nowrap font-bold ${
+                          esEstadoPendienteAprobacion(estadoMostrar)
+                            ? 'text-amber-700'
+                            : esEstadoNoAprobado(estadoMostrar)
+                            ? 'text-rose-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {estadoMostrar}
+                      </td>
+                      <td className="py-2.5 px-3.5 text-emerald-700 font-medium max-w-[160px] truncate" title={notificadoMostrar}>
+                        {notificadoMostrar}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
