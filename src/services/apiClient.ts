@@ -316,6 +316,8 @@ export type EstadoEspecialPersonal = EstadoSolicitudGeneral;
 export const updateEstadoEspecialPersonalApi = async (params: {
   id: string;
   estado: EstadoEspecialPersonal;
+  cantidadAprobada?: number;
+  notificarCorreo?: boolean;
   usuarioCodigo: string;
   usuarioCargo: string;
   usuarioNombre?: string;
@@ -323,8 +325,10 @@ export const updateEstadoEspecialPersonalApi = async (params: {
   success: boolean;
   id: string;
   estado: EstadoEspecialPersonal;
+  cantidadAprobada?: number;
   solicitudes?: EspecialPersonal[];
   pendingAppsScriptUpdate?: boolean;
+  emailNotification?: EmailNotificationResult;
   error?: string;
 }> => {
   const res = await fetch('/api/especiales-personal', {
@@ -343,8 +347,11 @@ export const updateEstadoEspecialPersonalApi = async (params: {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    cantidadAprobada:
+      typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+    emailNotification: data.emailNotification || undefined,
   };
 };
 
@@ -384,6 +391,8 @@ export const notifyRespuestaEspecialPersonalApi = async (params: {
 export const updateEstadoIntExtApi = async (params: {
   id: string;
   estado: EstadoSolicitudGeneral;
+  cantidadAprobada?: number;
+  notificarCorreo?: boolean;
   usuarioCodigo: string;
   usuarioCargo: string;
   usuarioNombre?: string;
@@ -391,8 +400,10 @@ export const updateEstadoIntExtApi = async (params: {
   success: boolean;
   id: string;
   estado: EstadoSolicitudGeneral;
+  cantidadAprobada?: number;
   solicitudes?: SolicitudIntExt[];
   pendingAppsScriptUpdate?: boolean;
+  emailNotification?: EmailNotificationResult;
   error?: string;
 }> => {
   const res = await fetch('/api/solicitudes-int-ext', {
@@ -411,8 +422,44 @@ export const updateEstadoIntExtApi = async (params: {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    cantidadAprobada:
+      typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+    emailNotification: data.emailNotification || undefined,
+  };
+};
+
+export const notifyRespuestaIntExtApi = async (params: {
+  item: SolicitudIntExt;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+}): Promise<EmailNotificationResult & { pendingAppsScriptUpdate?: boolean }> => {
+  const res = await fetch('/api/solicitudes-int-ext', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'notificar_respuesta',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      requested: true,
+      sent: false,
+      to: params.item.correoConfirmacion || '',
+      error: data?.error || 'No se pudo enviar la notificación de respuesta.',
+    };
+  }
+  return {
+    ...(data?.emailNotification || {
+      requested: true,
+      sent: false,
+      to: params.item.correoConfirmacion || '',
+      error: 'No se recibió respuesta del servidor de correo.',
+    }),
+    pendingAppsScriptUpdate: !!data?.pendingAppsScriptUpdate,
   };
 };
 
@@ -489,6 +536,8 @@ export const updateEstadoObsequioVisitantesApi = async (params: {
 export const updateEstadoSolicitudComunidadApi = async (params: {
   id: string;
   estado: EstadoSolicitudGeneral;
+  cantidadAprobada?: number;
+  notificarCorreo?: boolean;
   usuarioCodigo: string;
   usuarioCargo: string;
   usuarioNombre?: string;
@@ -496,8 +545,10 @@ export const updateEstadoSolicitudComunidadApi = async (params: {
   success: boolean;
   id: string;
   estado: EstadoSolicitudGeneral;
+  cantidadAprobada?: number;
   solicitudes?: SolicitudComunidad[];
   pendingAppsScriptUpdate?: boolean;
+  emailNotification?: EmailNotificationResult;
   error?: string;
 }> => {
   const res = await fetch('/api/solicitud-comunidad', {
@@ -516,8 +567,44 @@ export const updateEstadoSolicitudComunidadApi = async (params: {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    cantidadAprobada:
+      typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+    emailNotification: data.emailNotification || undefined,
+  };
+};
+
+export const notifyRespuestaSolicitudComunidadApi = async (params: {
+  item: SolicitudComunidad;
+  usuarioCodigo: string;
+  usuarioCargo: string;
+}): Promise<EmailNotificationResult & { pendingAppsScriptUpdate?: boolean }> => {
+  const res = await fetch('/api/solicitud-comunidad', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'notificar_respuesta',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      requested: true,
+      sent: false,
+      to: params.item.correoConfirmacion || '',
+      error: data?.error || 'No se pudo enviar la notificación de respuesta.',
+    };
+  }
+  return {
+    ...(data?.emailNotification || {
+      requested: true,
+      sent: false,
+      to: params.item.correoConfirmacion || '',
+      error: 'No se recibió respuesta del servidor de correo.',
+    }),
+    pendingAppsScriptUpdate: !!data?.pendingAppsScriptUpdate,
   };
 };
 

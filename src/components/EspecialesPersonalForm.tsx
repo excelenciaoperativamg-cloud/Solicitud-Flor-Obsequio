@@ -962,9 +962,10 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       Motivo: s.motivo,
       Semana: s.semana,
       'Fecha Entrega': s.fechaEntrega,
-      'Correo de confirmación': s.correoConfirmacion || '',
+      'Cantidad Aprobada': typeof s.cantidadAprobada === 'number' ? s.cantidadAprobada : '',
       Estado: s.estado || ESTADO_INICIAL_EP,
       Notificado: s.notificado || '',
+      'Correo de confirmación': s.correoConfirmacion || '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -1175,12 +1176,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
                 </span>
               </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 shrink-0">Correo de confirmación:</span>
-                <span className="font-semibold text-[#0a2958] break-all text-right">
-                  {primeraExitosa.correoConfirmacion || '—'}
-                </span>
-              </div>
               <div className="flex justify-between items-center gap-3">
                 <span className="text-slate-500 shrink-0">Estado:</span>
                 <span className="font-extrabold text-amber-700 text-right">
@@ -1191,6 +1186,12 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <span className="text-slate-500 shrink-0">Notificado:</span>
                 <span className="font-bold text-emerald-700 break-all text-right">
                   {primeraExitosa.notificado || correoNotificadoDefecto}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 shrink-0">Correo de confirmación:</span>
+                <span className="font-semibold text-[#0a2958] break-all text-right">
+                  {primeraExitosa.correoConfirmacion || '—'}
                 </span>
               </div>
             </div>
@@ -2382,15 +2383,16 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <th className="py-2.5 px-3">Motivo</th>
                 <th className="py-2.5 px-3">Semana</th>
                 <th className="py-2.5 px-3">Fecha Entrega</th>
-                <th className="py-2.5 px-3">Correo de confirmación</th>
+                <th className="py-2.5 px-3 text-right">Cantidad Aprobada</th>
                 <th className="py-2.5 px-3">Estado</th>
                 <th className="py-2.5 px-3">Notificado</th>
+                <th className="py-2.5 px-3">Correo de confirmación</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-8 text-center text-slate-400">
+                  <td colSpan={15} className="py-8 text-center text-slate-400">
                     {solicitudesVisiblesUsuario.length === 0
                       ? 'No hay registros en Especiales Personal todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -2427,11 +2429,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                           (s.fechaEntrega ? String(getISOWeekNumber(s.fechaEntrega)) : '—')}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{s.fechaEntrega}</td>
-                      <td
-                        className="py-2.5 px-3 font-semibold text-[#0a2958] max-w-[200px] truncate"
-                        title={s.correoConfirmacion || ''}
-                      >
-                        {s.correoConfirmacion || '—'}
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0a2958]">
+                        {typeof s.cantidadAprobada === 'number' ? s.cantidadAprobada : '—'}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
@@ -2475,6 +2474,12 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                         title={notificadoMostrar}
                       >
                         {notificadoMostrar}
+                      </td>
+                      <td
+                        className="py-2.5 px-3 font-semibold text-[#0a2958] max-w-[200px] truncate"
+                        title={s.correoConfirmacion || ''}
+                      >
+                        {s.correoConfirmacion || '—'}
                       </td>
                     </tr>
                   );

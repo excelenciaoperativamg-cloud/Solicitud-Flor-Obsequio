@@ -345,6 +345,13 @@ function normalizarEstadoSolicitudGeneral_(estadoRaw, fallback) {
   return fallback || "";
 }
 
+function parseCantidadAprobadaHoja_(raw) {
+  if (raw === "" || raw === null || raw === undefined) return "";
+  var num = Number(raw);
+  if (isNaN(num) || num < 0) return "";
+  return Math.floor(num);
+}
+
 function leerSolicitudesIntExt(ss) {
   var sheet = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
   if (!sheet) return [];
@@ -358,7 +365,11 @@ function leerSolicitudesIntExt(ss) {
       var i = indiceColumnaEstricto(headers, pistas);
       return i >= 0 ? row[i] : "";
     }
-    var id = String(cel(["ID"]) || row[0] || "").trim();
+    function celExacto(exactos, pistas) {
+      var i = indiceColumnaExactoOPista(headers, exactos, pistas || []);
+      return i >= 0 ? row[i] : "";
+    }
+    var id = String(celExacto(["ID", "ID."], ["ID"]) || row[0] || "").trim();
     if (!id) continue;
     var fechaSolicitud = cel(["FECHA SOLICITUD", "FECHA DE SOLICITUD", "FECHA"]);
     if (fechaSolicitud instanceof Date) {
@@ -372,11 +383,14 @@ function leerSolicitudesIntExt(ss) {
     if (horaEntrega instanceof Date) {
       horaEntrega = Utilities.formatDate(horaEntrega, Session.getScriptTimeZone(), "HH:mm");
     }
-    var cantidadRaw = cel(["CANTIDAD"]);
+    var cantidadRaw = celExacto(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-    var rawEstadoCol = String(cel(["ESTADO"]) || "").trim();
-    var rawNotifCol = String(cel(["NOTIFICADO"]) || "").trim();
+    var cantidadAprobadaVal = parseCantidadAprobadaHoja_(
+      celExacto(["CANTIDAD APROBADA", "CANT. APROBADA"], ["CANTIDAD APROBAD", "CANT. APROBAD"])
+    );
+    var rawEstadoCol = String(celExacto(["ESTADO"], ["ESTADO"]) || "").trim();
+    var rawNotifCol = String(celExacto(["NOTIFICADO"], ["NOTIFICADO"]) || "").trim();
     var estadoCanon = normalizarEstadoSolicitudGeneral_(rawEstadoCol, "");
     var estadoVal = estadoCanon || "Pendiente Aprobación";
     var notificadoVal = (rawNotifCol && !normalizarEstadoSolicitudGeneral_(rawNotifCol, ""))
@@ -399,12 +413,13 @@ function leerSolicitudesIntExt(ss) {
       area: String(cel(["ÁREA", "AREA"]) || ""),
       producto: prodVal,
       cantidad: cantidadNum,
+      cantidadAprobada: cantidadAprobadaVal,
       motivo: String(cel(["MOTIVO"]) || ""),
       semana: String(cel(["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
       horaEntrega: String(horaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"]) || ""),
-      correoConfirmacion: String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACIÓN", "CORREO CONFIRMACION", "CONFIRMACIÓN", "CONFIRMACION", "CORREO"]) || ""),
+      correoConfirmacion: String(celExacto(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACIÓN", "CORREO CONFIRMACION"], ["CORREO DE CONFIRMACI", "CORREO CONFIRMACI", "CONFIRMACI", "CORREO"]) || ""),
       notificado: notificadoVal,
       estado: estadoVal,
       creadoEn: new Date().getTime()
@@ -439,6 +454,9 @@ function leerEspecialesPersonal(ss) {
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+    var cantidadAprobadaVal = parseCantidadAprobadaHoja_(
+      cel(["CANTIDAD APROBADA", "CANT. APROBADA"], ["CANTIDAD APROBAD", "CANT. APROBAD"])
+    );
     var estadoVal = String(cel(["ESTADO"], ["ESTADO"]) || "Pendiente Aprobación").trim();
     var correoConfVal = String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACION"], ["CORREO", "CONFIRMACI"]) || "").trim();
     var notificadoVal = String(cel(["NOTIFICADO"], ["NOTIFICADO"]) || "angela.garcia@mg-consultores.com").trim();
@@ -451,6 +469,7 @@ function leerEspecialesPersonal(ss) {
       producto: String(cel(["PRODUCTO"], ["PRODUCTO"]) || ""),
       color: String(cel(["COLOR"], ["COLOR"]) || "").trim(),
       cantidad: cantidadNum,
+      cantidadAprobada: cantidadAprobadaVal,
       motivo: String(cel(["MOTIVO"], ["MOTIVO"]) || ""),
       semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
@@ -491,6 +510,9 @@ function leerSolicitudesComunidad(ss) {
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+    var cantidadAprobadaVal = parseCantidadAprobadaHoja_(
+      cel(["CANTIDAD APROBADA", "CANT. APROBADA"], ["CANTIDAD APROBAD", "CANT. APROBAD"])
+    );
     var correoConfVal = String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACION"], ["CORREO", "CONFIRMACI"]) || "").trim();
     var estadoVal = String(cel(["ESTADO"], ["ESTADO"]) || "Pendiente Aprobación").trim();
     var notificadoVal = String(cel(["NOTIFICADO"], ["NOTIFICADO"]) || "Registrada").trim();
@@ -504,6 +526,7 @@ function leerSolicitudesComunidad(ss) {
       sede: String(cel(["SEDE"], ["SEDE"]) || ""),
       producto: String(cel(["PRODUCTO"], ["PRODUCTO"]) || ""),
       cantidad: cantidadNum,
+      cantidadAprobada: cantidadAprobadaVal,
       semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
       correoConfirmacion: correoConfVal,
@@ -1996,6 +2019,7 @@ function doGet(e) {
       supportsPermisosFormularios: true,
       supportsCorreosAutorizados: true,
       supportsEmailNotification: true,
+      supportsCantidadAprobadaEstado: true,
       intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Especiales Empresa",
       especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Especiales Personal",
       solicitudComunidadSheetName: hojaSc ? hojaSc.getName() : "Solicitud Comunidad",
@@ -2077,15 +2101,93 @@ function asegurarColumnaEstadoAntesDeNotificado_(sheet, headers) {
   return headers;
 }
 
+function asegurarColumnasAprobacionYOrden_(sheet, headers) {
+  headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
+
+  var idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+  var idxCantAprob = indiceColumnaExactoOPista(
+    headers,
+    ["CANTIDAD APROBADA", "CANT. APROBADA"],
+    ["CANTIDAD APROBAD", "CANT. APROBAD"]
+  );
+
+  if (idxCantAprob < 0) {
+    if (idxEstado >= 0) {
+      sheet.insertColumnBefore(idxEstado + 1);
+      sheet.getRange(1, idxEstado + 1)
+        .setValue("Cantidad Aprobada")
+        .setFontWeight("bold")
+        .setBackground("#0a2958")
+        .setFontColor("#ffffff");
+    } else {
+      sheet.getRange(1, headers.length + 1)
+        .setValue("Cantidad Aprobada")
+        .setFontWeight("bold")
+        .setBackground("#0a2958")
+        .setFontColor("#ffffff");
+    }
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  } else if (idxEstado >= 0 && idxCantAprob !== idxEstado - 1) {
+    sheet.moveColumns(
+      sheet.getRange(1, idxCantAprob + 1, Math.max(sheet.getMaxRows(), 1), 1),
+      idxEstado + 1
+    );
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  }
+
+  var idxNotif = indiceColumnaExactoOPista(headers, ["NOTIFICADO"], ["NOTIFICAD"]);
+  if (idxNotif < 0) {
+    sheet.getRange(1, headers.length + 1)
+      .setValue("Notificado")
+      .setFontWeight("bold")
+      .setBackground("#0a2958")
+      .setFontColor("#ffffff");
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    idxNotif = indiceColumnaExactoOPista(headers, ["NOTIFICADO"], ["NOTIFICAD"]);
+  }
+
+  var idxCorreo = indiceColumnaExactoOPista(
+    headers,
+    ["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACIÓN", "CORREO CONFIRMACION"],
+    ["CORREO DE CONFIRMACI", "CORREO CONFIRMACI", "CONFIRMACI", "CORREO"]
+  );
+
+  if (idxCorreo < 0) {
+    if (idxNotif >= 0) {
+      sheet.insertColumnAfter(idxNotif + 1);
+      sheet.getRange(1, idxNotif + 2)
+        .setValue("Correo de confirmación")
+        .setFontWeight("bold")
+        .setBackground("#0a2958")
+        .setFontColor("#ffffff");
+    } else {
+      sheet.getRange(1, headers.length + 1)
+        .setValue("Correo de confirmación")
+        .setFontWeight("bold")
+        .setBackground("#0a2958")
+        .setFontColor("#ffffff");
+    }
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  } else if (idxNotif >= 0 && idxCorreo < idxNotif) {
+    sheet.moveColumns(
+      sheet.getRange(1, idxCorreo + 1, Math.max(sheet.getMaxRows(), 1), 1),
+      idxNotif + 2
+    );
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  }
+
+  return headers;
+}
+
 /**
  * Escribe una fila en la hoja Especiales Empresa:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Correo de confirmación | Estado | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Cantidad Aprobada | Estado | Notificado | Correo de confirmación
  */
 function escribirSolicitudIntExt(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Correo de confirmación", "Estado", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Cantidad Aprobada", "Estado", "Notificado", "Correo de confirmación"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2139,37 +2241,12 @@ function escribirSolicitudIntExt(sheet, data) {
       }
     }
 
-    var tieneColCorreoConf = false;
-    var idxObsCol = -1;
-    for (var hcc = 0; hcc < headers.length; hcc++) {
-      var hCcCheck = String(headers[hcc] || "").toUpperCase();
-      if (hCcCheck.indexOf("CORREO") !== -1 || hCcCheck.indexOf("CONFIRMACI") !== -1) tieneColCorreoConf = true;
-      if (hCcCheck.indexOf("OBSERVACI") !== -1 && idxObsCol < 0) idxObsCol = hcc;
-    }
-    if (!tieneColCorreoConf) {
-      if (idxObsCol >= 0) {
-        sheet.insertColumnAfter(idxObsCol + 1);
-        sheet.getRange(1, idxObsCol + 2)
-          .setValue("Correo de confirmación")
-          .setFontWeight("bold")
-          .setBackground("#0a2958")
-          .setFontColor("#ffffff");
-        headers.splice(idxObsCol + 1, 0, "Correo de confirmación");
-      } else {
-        sheet.getRange(1, headers.length + 1)
-          .setValue("Correo de confirmación")
-          .setFontWeight("bold")
-          .setBackground("#0a2958")
-          .setFontColor("#ffffff");
-        headers.push("Correo de confirmación");
-      }
-    }
-
-    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
+    headers = asegurarColumnasAprobacionYOrden_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+  var cantAprobVal = parseCantidadAprobadaHoja_(data.cantidadAprobada);
 
   var sedeInferida = String(data.sede || "").trim();
   if (!sedeInferida) {
@@ -2190,6 +2267,7 @@ function escribirSolicitudIntExt(sheet, data) {
     if (h.indexOf("SEDE") !== -1) return sedeInferida;
     if (h.indexOf("ÁREA") !== -1 || h.indexOf("AREA") !== -1) return data.area || "";
     if (h.indexOf("PRODUCTO") !== -1) return data.producto || "";
+    if (h.indexOf("CANTIDAD APROBAD") !== -1 || h.indexOf("CANT. APROBAD") !== -1) return cantAprobVal;
     if (h.indexOf("CANTIDAD") !== -1) return cantidadNum;
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "";
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
@@ -2209,25 +2287,29 @@ function escribirSolicitudIntExt(sheet, data) {
 
 /**
  * Escribe una fila en la hoja Especiales Personal:
- * Id | Fecha Solicitud | Cédula | Nombre | Sede | Producto | Color | Cantidad | Motivo | Semana | Fecha Entrega | Correo de confirmación | Estado | Notificado
+ * Id | Fecha Solicitud | Cédula | Nombre | Sede | Producto | Color | Cantidad | Motivo | Semana | Fecha Entrega | Cantidad Aprobada | Estado | Notificado | Correo de confirmación
  */
 function escribirEspecialPersonal(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Cédula", "Nombre", "Sede",
-    "Producto", "Color", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Correo de confirmación", "Estado", "Notificado"
+    "Producto", "Color", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Cantidad Aprobada", "Estado", "Notificado", "Correo de confirmación"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
-  } else if (data.color && indiceColumnaExactoOPista(headers, ["COLOR"], ["COLOR"]) < 0) {
-    headers.push("Color");
-    sheet.getRange(1, headers.length).setValue("Color").setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
+  } else {
+    if (data.color && indiceColumnaExactoOPista(headers, ["COLOR"], ["COLOR"]) < 0) {
+      headers.push("Color");
+      sheet.getRange(1, headers.length).setValue("Color").setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
+    }
+    headers = asegurarColumnasAprobacionYOrden_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+  var cantAprobVal = parseCantidadAprobadaHoja_(data.cantidadAprobada);
 
   function valorParaHeader(headerRaw) {
     var h = String(headerRaw || "").toUpperCase().replace(/\s+/g, " ").trim();
@@ -2240,6 +2322,7 @@ function escribirEspecialPersonal(sheet, data) {
     if (h.indexOf("SEDE") !== -1) return data.sede || "";
     if (h.indexOf("PRODUCTO") !== -1) return data.producto || "";
     if (h.indexOf("COLOR") !== -1) return data.color || "";
+    if (h.indexOf("CANTIDAD APROBAD") !== -1 || h.indexOf("CANT. APROBAD") !== -1) return cantAprobVal;
     if (h.indexOf("CANTIDAD") !== -1) return cantidadNum;
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "";
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
@@ -2257,7 +2340,7 @@ function escribirEspecialPersonal(sheet, data) {
   sheet.appendRow(fila);
 }
 
-function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado) {
+function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado, cantidadAprobada) {
   var sheet = buscarHojaPorNombre(ss, ["Especiales Personal"]);
   if (!sheet) {
     return { updated: false, message: "No se encontró la hoja Especiales Personal." };
@@ -2271,20 +2354,30 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado) {
   if (!values || values.length < 2) {
     return { updated: false, message: "La hoja Especiales Personal no tiene registros." };
   }
-  var headers = values[0];
+  var headers = asegurarColumnasAprobacionYOrden_(sheet, values[0]);
+  values = sheet.getDataRange().getValues();
+  headers = values[0];
+
   var idxId = indiceColumnaExactoOPista(headers, ["ID", "ID."], []);
   if (idxId < 0) idxId = 0;
   var idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
-  if (idxEstado < 0) {
-    idxEstado = headers.length;
-    sheet.getRange(1, idxEstado + 1).setValue("Estado").setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
-  }
+  var idxCantAprob = indiceColumnaExactoOPista(
+    headers,
+    ["CANTIDAD APROBADA", "CANT. APROBADA"],
+    ["CANTIDAD APROBAD", "CANT. APROBAD"]
+  );
+  var cantAprobVal = parseCantidadAprobadaHoja_(cantidadAprobada);
 
   var updated = false;
   for (var r = 1; r < values.length; r++) {
     var rowId = String(values[r][idxId] || "").trim().toUpperCase();
     if (rowId === idTarget) {
-      sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
+      if (idxEstado >= 0) {
+        sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
+      }
+      if (idxCantAprob >= 0 && cantAprobVal !== "") {
+        sheet.getRange(r + 1, idxCantAprob + 1).setValue(cantAprobVal);
+      }
       updated = true;
       break;
     }
@@ -2292,10 +2385,10 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado) {
   if (updated) {
     SpreadsheetApp.flush();
   }
-  return { updated: updated, id: idSolicitud, estado: estadoVal };
+  return { updated: updated, id: idSolicitud, estado: estadoVal, cantidadAprobada: cantAprobVal };
 }
 
-function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEstado, sheetLabel) {
+function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEstado, sheetLabel, cantidadAprobada, asegurarAprobacion) {
   var sheet = buscarHojaPorNombre(ss, sheetNames);
   if (!sheet) {
     return { updated: false, message: "No se encontró la hoja " + sheetLabel + "." };
@@ -2310,20 +2403,41 @@ function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEsta
     return { updated: false, message: "La hoja " + sheetLabel + " no tiene registros." };
   }
   var headers = values[0];
+  if (asegurarAprobacion) {
+    headers = asegurarColumnasAprobacionYOrden_(sheet, headers);
+    values = sheet.getDataRange().getValues();
+    headers = values[0];
+  } else {
+    var idxEstadoCheck = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+    if (idxEstadoCheck < 0) {
+      headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
+      values = sheet.getDataRange().getValues();
+      headers = values[0];
+    }
+  }
+
   var idxId = indiceColumnaExactoOPista(headers, ["ID", "ID."], []);
   if (idxId < 0) idxId = 0;
   var idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
-  if (idxEstado < 0) {
-    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
-    idxEstado = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
-    values = sheet.getDataRange().getValues();
-  }
+  var idxCantAprob = asegurarAprobacion
+    ? indiceColumnaExactoOPista(
+        headers,
+        ["CANTIDAD APROBADA", "CANT. APROBADA"],
+        ["CANTIDAD APROBAD", "CANT. APROBAD"]
+      )
+    : -1;
+  var cantAprobVal = parseCantidadAprobadaHoja_(cantidadAprobada);
 
   var updated = false;
   for (var r = 1; r < values.length; r++) {
     var rowId = String(values[r][idxId] || "").trim().toUpperCase();
     if (rowId === idTarget) {
-      sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
+      if (idxEstado >= 0) {
+        sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
+      }
+      if (idxCantAprob >= 0 && cantAprobVal !== "") {
+        sheet.getRange(r + 1, idxCantAprob + 1).setValue(cantAprobVal);
+      }
       updated = true;
       break;
     }
@@ -2331,34 +2445,57 @@ function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEsta
   if (updated) {
     SpreadsheetApp.flush();
   }
-  return { updated: updated, id: idSolicitud, estado: estadoVal };
+  return { updated: updated, id: idSolicitud, estado: estadoVal, cantidadAprobada: cantAprobVal };
 }
 
-function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw) {
+function buscarItemPorId_(lista, idTarget) {
+  var objetivo = String(idTarget || "").trim().toUpperCase();
+  for (var i = 0; i < (lista || []).length; i++) {
+    if (String(lista[i].id || "").trim().toUpperCase() === objetivo) {
+      return lista[i];
+    }
+  }
+  return null;
+}
+
+function enviarCorreoRespuestaEstadoSolicitud(ss, formLabel, item, ccRaw, replyToRaw) {
   var it = item || {};
   var correoDestino = String(it.correoConfirmacion || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino)) {
-    return { emailSent: false, to: correoDestino, emailError: "Correo de confirmación inválido." };
+    return { emailSent: false, to: correoDestino, emailError: "Correo de confirmación inválido o vacío." };
   }
-  var ccDestino = String(ccRaw || "angela.garcia@mg-consultores.com").trim();
-  var replyToDestino = String(replyToRaw || ccDestino.split(",")[0] || "angela.garcia@mg-consultores.com").trim();
+  var ccDestino = String(ccRaw || "").trim();
+  var replyToDestino = String(replyToRaw || (ccDestino ? ccDestino.split(",")[0] : "") || "").trim();
   var estadoTexto = String(it.estado || "Pendiente Aprobación").trim();
   var esAprobado = estadoTexto.toUpperCase() === "APROBADO";
   var colorBadge = esAprobado ? "#047857" : "#b91c1c";
   var bgBadge = esAprobado ? "#ecfdf5" : "#fef2f2";
-  var asunto = "Respuesta Solicitud Especiales Personal " + String(it.id || "") + ": " + estadoTexto;
+  var etiquetaForm = String(formLabel || "Solicitud").trim();
+  var asunto = "Respuesta Solicitud " + etiquetaForm + " " + String(it.id || "") + ": " + estadoTexto;
 
+  var solicitanteVal = String(it.nombre || it.usuario || "—").trim();
+  var entidadVal = String(it.entidad || "").trim();
+  var sedeVal = String(it.sede || "").trim();
   var colorResp = String(it.color || "").trim();
+  var horaResp = String(it.horaEntrega || "").trim();
+  var cantSolicitada = Number(it.cantidad) || 1;
+  var tieneCantAprob = it.cantidadAprobada !== undefined && it.cantidadAprobada !== null && it.cantidadAprobada !== "";
+  var cantAprobTexto = tieneCantAprob ? (String(it.cantidadAprobada) + " ramos") : "—";
+
   var textBody =
     "MG CONSULTORES S.A.S. - FLOR DE OBSEQUIO\n" +
-    "RESPUESTA A SOLICITUD ESPECIALES PERSONAL\n" +
+    "RESPUESTA A SOLICITUD " + etiquetaForm.toUpperCase() + "\n" +
     "==================================================\n" +
     "Id: " + String(it.id || "") + "\n" +
-    "Colaborador: " + String(it.nombre || "") + "\n" +
-    "Producto: " + String(it.producto || "") + " (" + String(it.cantidad || 1) + " ramos)\n" +
+    "Solicitante: " + solicitanteVal + "\n" +
+    (entidadVal ? ("Entidad: " + entidadVal + "\n") : "") +
+    (sedeVal ? ("Sede: " + sedeVal + "\n") : "") +
+    "Producto: " + String(it.producto || "") + "\n" +
+    "Cantidad Solicitada: " + String(cantSolicitada) + " ramos\n" +
+    "Cantidad Aprobada: " + cantAprobTexto + "\n" +
     (colorResp ? ("Color: " + colorResp + "\n") : "") +
     "Motivo: " + String(it.motivo || "") + "\n" +
-    "Fecha de Entrega: " + String(it.fechaEntrega || "") + "\n" +
+    "Fecha de Entrega: " + String(it.fechaEntrega || "") + (horaResp ? (" (" + horaResp + ")") : "") + "\n" +
     "Estado de la Solicitud: " + estadoTexto + "\n\n" +
     "Sistema Flor de Obsequio • Notificación automática.\n";
 
@@ -2369,7 +2506,7 @@ function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw
         "<tr><td style=\"height:5px;background-color:#E60000;\"></td></tr>" +
         "<tr><td style=\"background-color:#0a2958;padding:20px 24px;color:#ffffff;\">" +
           "<div style=\"font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#fca5a5;\">MG CONSULTORES S.A.S. &bull; FLOR DE OBSEQUIO</div>" +
-          "<div style=\"font-size:19px;font-weight:800;margin-top:4px;\">Respuesta de Solicitud: Especiales Personal</div>" +
+          "<div style=\"font-size:19px;font-weight:800;margin-top:4px;\">Respuesta de Solicitud: " + escapeHtml(etiquetaForm) + "</div>" +
         "</td></tr>" +
         "<tr><td style=\"padding:22px 24px;\">" +
           "<div style=\"display:inline-block;padding:8px 14px;border-radius:8px;background-color:" + bgBadge + ";color:" + colorBadge + ";font-size:14px;font-weight:800;margin-bottom:16px;\">" +
@@ -2377,15 +2514,19 @@ function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw
           "</div>" +
           "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"font-size:13px;\">" +
             "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Id</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(it.id || "—") + "</td></tr>" +
-            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Colaborador</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(it.nombre || "—") + "</td></tr>" +
-            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Producto</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(it.producto || "—") + " (" + escapeHtml(it.cantidad || 1) + " ramos)</td></tr>" +
+            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Solicitante</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(solicitanteVal) + "</td></tr>" +
+            (entidadVal ? ("<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Entidad</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(entidadVal) + "</td></tr>") : "") +
+            (sedeVal ? ("<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Sede</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(sedeVal) + "</td></tr>") : "") +
+            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Producto</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(it.producto || "—") + "</td></tr>" +
+            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Cantidad Solicitada</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(String(cantSolicitada) + " ramos") + "</td></tr>" +
+            "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Cantidad Aprobada</td><td style=\"padding:6px 0;font-weight:800;color:" + colorBadge + ";text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(cantAprobTexto) + "</td></tr>" +
             (colorResp ? ("<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Color</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(colorResp) + "</td></tr>") : "") +
             "<tr><td style=\"padding:6px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo</td><td style=\"padding:6px 0;font-weight:700;text-align:right;border-bottom:1px solid #f1f5f9;\">" + escapeHtml(it.motivo || "—") + "</td></tr>" +
-            "<tr><td style=\"padding:6px 0;color:#64748b;\">Fecha de Entrega</td><td style=\"padding:6px 0;font-weight:700;text-align:right;\">" + escapeHtml(it.fechaEntrega || "—") + "</td></tr>" +
+            "<tr><td style=\"padding:6px 0;color:#64748b;\">Fecha de Entrega</td><td style=\"padding:6px 0;font-weight:700;text-align:right;\">" + escapeHtml(it.fechaEntrega || "—") + (horaResp ? (" &bull; " + escapeHtml(horaResp)) : "") + "</td></tr>" +
           "</table>" +
         "</td></tr>" +
         "<tr><td style=\"background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:12px 24px;text-align:center;font-size:11px;color:#64748b;\">" +
-          "<strong>Sistema Flor de Obsequio</strong> &bull; Respuesta de autorización." +
+          "<strong>Sistema Flor de Obsequio</strong> &bull; Respuesta automática de autorización." +
         "</td></tr>" +
       "</table>" +
     "</body></html>";
@@ -2393,39 +2534,49 @@ function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw
   var senderEmail = "";
   try { senderEmail = Session.getEffectiveUser().getEmail() || ""; } catch (ue) {}
   try {
-    MailApp.sendEmail({
+    var opts = {
       to: correoDestino,
-      cc: ccDestino,
-      replyTo: replyToDestino,
       subject: asunto,
       body: textBody,
       htmlBody: htmlBody,
       name: "Notificaciones Flor de Obsequio"
-    });
+    };
+    if (ccDestino) opts.cc = ccDestino;
+    if (replyToDestino) opts.replyTo = replyToDestino;
+    MailApp.sendEmail(opts);
     return { emailSent: true, to: correoDestino, senderEmail: senderEmail };
   } catch (mailErr) {
     return { emailSent: false, to: correoDestino, senderEmail: senderEmail, emailError: String(mailErr) };
   }
 }
 
+function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw) {
+  var ccFinal = String(ccRaw || "angela.garcia@mg-consultores.com").trim();
+  var replyFinal = String(replyToRaw || ccFinal.split(",")[0] || "angela.garcia@mg-consultores.com").trim();
+  return enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", item, ccFinal, replyFinal);
+}
+
 /**
  * Escribe una fila en la hoja Solicitud Comunidad:
- * Id | Fecha Solicitud | Usuario | Entidad | Motivo | Sede | Producto | Cantidad | Semana | Fecha Entrega | Correo de confirmación | Estado | Foto Carta | Notificado
+ * Id | Fecha Solicitud | Usuario | Entidad | Motivo | Sede | Producto | Cantidad | Semana | Fecha Entrega | Cantidad Aprobada | Estado | Foto Carta | Notificado | Correo de confirmación
  */
 function escribirSolicitudComunidad(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Usuario", "Entidad", "Motivo", "Sede",
-    "Producto", "Cantidad", "Semana", "Fecha Entrega", "Correo de confirmación", "Estado", "Foto Carta", "Notificado"
+    "Producto", "Cantidad", "Semana", "Fecha Entrega", "Cantidad Aprobada", "Estado", "Foto Carta", "Notificado", "Correo de confirmación"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
+  } else {
+    headers = asegurarColumnasAprobacionYOrden_(sheet, headers);
   }
 
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+  var cantAprobVal = parseCantidadAprobadaHoja_(data.cantidadAprobada);
 
   var sedeInferida = String(data.sede || "").trim();
   if (!sedeInferida) {
@@ -2447,6 +2598,7 @@ function escribirSolicitudComunidad(sheet, data) {
     if (h.indexOf("LUGAR") !== -1) return data.lugar || "";
     if (h.indexOf("SEDE") !== -1) return sedeInferida;
     if (h.indexOf("PRODUCTO") !== -1) return data.producto || "";
+    if (h.indexOf("CANTIDAD APROBAD") !== -1 || h.indexOf("CANT. APROBAD") !== -1) return cantAprobVal;
     if (h.indexOf("CANTIDAD") !== -1) return cantidadNum;
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
@@ -2875,6 +3027,7 @@ function doPost(e) {
         supportsPermisosFormularios: true,
         supportsCorreosAutorizados: true,
         supportsEmailNotification: true,
+        supportsCantidadAprobadaEstado: true,
         intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Especiales Empresa",
         especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Especiales Personal",
         solicitudComunidadSheetName: hojaScPing ? hojaScPing.getName() : "Solicitud Comunidad",
@@ -3089,24 +3242,46 @@ function doPost(e) {
     }
 
     if (data.action === "actualizar_estado_especial_personal") {
-      var resEstadoEp = actualizarEstadoEspecialPersonal(ss, data.id, data.estado);
+      var resEstadoEp = actualizarEstadoEspecialPersonal(ss, data.id, data.estado, data.cantidadAprobada);
       var listaActualizadaEp = leerEspecialesPersonal(ss);
+      var emailResultEp = null;
+      var estadoFinalEp = String(resEstadoEp.estado || data.estado || "").trim();
+      if (resEstadoEp.updated && data.notificarCorreo && (estadoFinalEp === "Aprobado" || estadoFinalEp === "No Aprobado")) {
+        var itemEpUpdated = buscarItemPorId_(listaActualizadaEp, data.id) || {
+          id: data.id,
+          estado: estadoFinalEp,
+          cantidadAprobada: resEstadoEp.cantidadAprobada
+        };
+        var ccEpAuto = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.cc || "");
+        var replyEpAuto = ccEpAuto ? ccEpAuto.split(",")[0].trim() : (data.replyTo || "");
+        var resMailEpAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", itemEpUpdated, ccEpAuto, replyEpAuto);
+        emailResultEp = {
+          requested: true,
+          sent: !!resMailEpAuto.emailSent,
+          to: resMailEpAuto.to || String(itemEpUpdated.correoConfirmacion || ""),
+          senderEmail: resMailEpAuto.senderEmail || "",
+          error: resMailEpAuto.emailError || ""
+        };
+      }
       return responder({
         status: "success",
         updated: !!resEstadoEp.updated,
         id: resEstadoEp.id || data.id,
         estado: resEstadoEp.estado || data.estado,
+        cantidadAprobada: resEstadoEp.cantidadAprobada,
         message: resEstadoEp.updated ? "Estado actualizado" : (resEstadoEp.message || "Registro no encontrado"),
         solicitudesEspecialesPersonal: listaActualizadaEp,
+        emailResult: emailResultEp,
         supportsEspecialesPersonal: true,
-        supportsEspecialesPersonalEstado: true
+        supportsEspecialesPersonalEstado: true,
+        supportsCantidadAprobadaEstado: true
       });
     }
 
     if (data.action === "notificar_respuesta_especial_personal") {
       var ccResueltoEp = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.cc || "");
       var replyToResueltoEp = ccResueltoEp ? ccResueltoEp.split(",")[0].trim() : (data.replyTo || "");
-      var resMailResp = enviarCorreoRespuestaEstadoEspecialPersonal(ss, data.item || data, ccResueltoEp, replyToResueltoEp);
+      var resMailResp = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", data.item || data, ccResueltoEp, replyToResueltoEp);
       return responder({
         status: "success",
         emailSent: !!resMailResp.emailSent,
@@ -3114,26 +3289,66 @@ function doPost(e) {
         senderEmail: resMailResp.senderEmail || "",
         emailError: resMailResp.emailError || "",
         message: resMailResp.emailError || (resMailResp.emailSent ? "Respuesta enviada" : ""),
-        supportsEspecialesPersonalEstado: true
+        supportsEspecialesPersonalEstado: true,
+        supportsCantidadAprobadaEstado: true
       });
     }
 
     if (data.action === "actualizar_estado_int_ext") {
-      var resEstadoIe = actualizarEstadoSolicitudGeneral(ss, ["Especiales Empresa"], data.id, data.estado, "Especiales Empresa");
+      var resEstadoIe = actualizarEstadoSolicitudGeneral(ss, ["Especiales Empresa"], data.id, data.estado, "Especiales Empresa", data.cantidadAprobada, true);
+      var listaActualizadaIe = leerSolicitudesIntExt(ss);
+      var emailResultIe = null;
+      var estadoFinalIe = String(resEstadoIe.estado || data.estado || "").trim();
+      if (resEstadoIe.updated && data.notificarCorreo && (estadoFinalIe === "Aprobado" || estadoFinalIe === "No Aprobado")) {
+        var itemIeUpdated = buscarItemPorId_(listaActualizadaIe, data.id) || {
+          id: data.id,
+          estado: estadoFinalIe,
+          cantidadAprobada: resEstadoIe.cantidadAprobada
+        };
+        var ccIeAuto = resolverCorreoAutorizadoDestino_(ss, "int-ext", data.cc || "");
+        var replyIeAuto = ccIeAuto ? ccIeAuto.split(",")[0].trim() : (data.replyTo || "");
+        var resMailIeAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", itemIeUpdated, ccIeAuto, replyIeAuto);
+        emailResultIe = {
+          requested: true,
+          sent: !!resMailIeAuto.emailSent,
+          to: resMailIeAuto.to || String(itemIeUpdated.correoConfirmacion || ""),
+          senderEmail: resMailIeAuto.senderEmail || "",
+          error: resMailIeAuto.emailError || ""
+        };
+      }
       return responder({
         status: "success",
         updated: !!resEstadoIe.updated,
         id: resEstadoIe.id || data.id,
         estado: resEstadoIe.estado || data.estado,
+        cantidadAprobada: resEstadoIe.cantidadAprobada,
         message: resEstadoIe.updated ? "Estado actualizado" : (resEstadoIe.message || "Registro no encontrado"),
-        solicitudesIntExt: leerSolicitudesIntExt(ss),
+        solicitudesIntExt: listaActualizadaIe,
+        emailResult: emailResultIe,
         supportsIntExt: true,
-        supportsIntExtEstado: true
+        supportsIntExtEstado: true,
+        supportsCantidadAprobadaEstado: true
+      });
+    }
+
+    if (data.action === "notificar_respuesta_int_ext") {
+      var ccResueltoIe = resolverCorreoAutorizadoDestino_(ss, "int-ext", data.cc || "");
+      var replyToResueltoIe = ccResueltoIe ? ccResueltoIe.split(",")[0].trim() : (data.replyTo || "");
+      var resMailRespIe = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", data.item || data, ccResueltoIe, replyToResueltoIe);
+      return responder({
+        status: "success",
+        emailSent: !!resMailRespIe.emailSent,
+        to: resMailRespIe.to || "",
+        senderEmail: resMailRespIe.senderEmail || "",
+        emailError: resMailRespIe.emailError || "",
+        message: resMailRespIe.emailError || (resMailRespIe.emailSent ? "Respuesta enviada" : ""),
+        supportsIntExtEstado: true,
+        supportsCantidadAprobadaEstado: true
       });
     }
 
     if (data.action === "actualizar_estado_ingresos_seleccion") {
-      var resEstadoIs = actualizarEstadoSolicitudGeneral(ss, ["Ingresos Personal", "Ingresos Selección", "Ingresos Seleccion"], data.id, data.estado, "Ingresos Personal");
+      var resEstadoIs = actualizarEstadoSolicitudGeneral(ss, ["Ingresos Personal", "Ingresos Selección", "Ingresos Seleccion"], data.id, data.estado, "Ingresos Personal", undefined, false);
       return responder({
         status: "success",
         updated: !!resEstadoIs.updated,
@@ -3147,7 +3362,7 @@ function doPost(e) {
     }
 
     if (data.action === "actualizar_estado_obsequio_visitantes") {
-      var resEstadoOv = actualizarEstadoSolicitudGeneral(ss, ["Obsequio Visitantes", "Obsequio Visitante"], data.id, data.estado, "Obsequio Visitantes");
+      var resEstadoOv = actualizarEstadoSolicitudGeneral(ss, ["Obsequio Visitantes", "Obsequio Visitante"], data.id, data.estado, "Obsequio Visitantes", undefined, false);
       return responder({
         status: "success",
         updated: !!resEstadoOv.updated,
@@ -3161,16 +3376,55 @@ function doPost(e) {
     }
 
     if (data.action === "actualizar_estado_solicitud_comunidad") {
-      var resEstadoSc = actualizarEstadoSolicitudGeneral(ss, ["Solicitud Comunidad", "Solicitudes Comunidad"], data.id, data.estado, "Solicitud Comunidad");
+      var resEstadoSc = actualizarEstadoSolicitudGeneral(ss, ["Solicitud Comunidad", "Solicitudes Comunidad"], data.id, data.estado, "Solicitud Comunidad", data.cantidadAprobada, true);
+      var listaActualizadaSc = leerSolicitudesComunidad(ss);
+      var emailResultSc = null;
+      var estadoFinalSc = String(resEstadoSc.estado || data.estado || "").trim();
+      if (resEstadoSc.updated && data.notificarCorreo && (estadoFinalSc === "Aprobado" || estadoFinalSc === "No Aprobado")) {
+        var itemScUpdated = buscarItemPorId_(listaActualizadaSc, data.id) || {
+          id: data.id,
+          estado: estadoFinalSc,
+          cantidadAprobada: resEstadoSc.cantidadAprobada
+        };
+        var ccScAuto = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", data.cc || "");
+        var replyScAuto = ccScAuto ? ccScAuto.split(",")[0].trim() : (data.replyTo || "");
+        var resMailScAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Comunidad", itemScUpdated, ccScAuto, replyScAuto);
+        emailResultSc = {
+          requested: true,
+          sent: !!resMailScAuto.emailSent,
+          to: resMailScAuto.to || String(itemScUpdated.correoConfirmacion || ""),
+          senderEmail: resMailScAuto.senderEmail || "",
+          error: resMailScAuto.emailError || ""
+        };
+      }
       return responder({
         status: "success",
         updated: !!resEstadoSc.updated,
         id: resEstadoSc.id || data.id,
         estado: resEstadoSc.estado || data.estado,
+        cantidadAprobada: resEstadoSc.cantidadAprobada,
         message: resEstadoSc.updated ? "Estado actualizado" : (resEstadoSc.message || "Registro no encontrado"),
-        solicitudesComunidad: leerSolicitudesComunidad(ss),
+        solicitudesComunidad: listaActualizadaSc,
+        emailResult: emailResultSc,
         supportsSolicitudComunidad: true,
-        supportsSolicitudComunidadEstado: true
+        supportsSolicitudComunidadEstado: true,
+        supportsCantidadAprobadaEstado: true
+      });
+    }
+
+    if (data.action === "notificar_respuesta_solicitud_comunidad") {
+      var ccResueltoSc = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", data.cc || "");
+      var replyToResueltoSc = ccResueltoSc ? ccResueltoSc.split(",")[0].trim() : (data.replyTo || "");
+      var resMailRespSc = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Comunidad", data.item || data, ccResueltoSc, replyToResueltoSc);
+      return responder({
+        status: "success",
+        emailSent: !!resMailRespSc.emailSent,
+        to: resMailRespSc.to || "",
+        senderEmail: resMailRespSc.senderEmail || "",
+        emailError: resMailRespSc.emailError || "",
+        message: resMailRespSc.emailError || (resMailRespSc.emailSent ? "Respuesta enviada" : ""),
+        supportsSolicitudComunidadEstado: true,
+        supportsCantidadAprobadaEstado: true
       });
     }
 

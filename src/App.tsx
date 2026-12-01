@@ -592,11 +592,14 @@ export default function App() {
 
   const handleActualizarEstadoIntExt = async (
     id: string,
-    estado: EstadoSolicitudGeneral
+    estado: EstadoSolicitudGeneral,
+    cantidadAprobada?: number,
+    notificarCorreo?: boolean
   ): Promise<{
     success: boolean;
     error?: string;
     pendingAppsScriptUpdate?: boolean;
+    emailNotification?: EmailNotificationResult;
   }> => {
     if (!sesion) {
       return { success: false, error: 'No hay sesión activa.' };
@@ -605,6 +608,8 @@ export default function App() {
       const res = await updateEstadoIntExtApi({
         id,
         estado,
+        cantidadAprobada,
+        notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre || '',
@@ -615,7 +620,15 @@ export default function App() {
         setSolicitudesIntExt((prev) =>
           prev.map((item) =>
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
-              ? { ...item, estado }
+              ? {
+                  ...item,
+                  estado,
+                  ...(typeof res.cantidadAprobada === 'number'
+                    ? { cantidadAprobada: res.cantidadAprobada }
+                    : typeof cantidadAprobada === 'number'
+                    ? { cantidadAprobada }
+                    : {}),
+                }
               : item
           )
         );
@@ -623,11 +636,14 @@ export default function App() {
       mostrarToast(
         res.pendingAppsScriptUpdate
           ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : res.emailNotification?.sent
+          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
           : `Estado de ${id} actualizado a ${estado}.`
       );
       return {
         success: true,
         pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+        emailNotification: res.emailNotification,
       };
     } catch (err: any) {
       return {
@@ -726,11 +742,14 @@ export default function App() {
 
   const handleActualizarEstadoEspecialPersonal = async (
     id: string,
-    estado: EstadoEspecialPersonal
+    estado: EstadoEspecialPersonal,
+    cantidadAprobada?: number,
+    notificarCorreo?: boolean
   ): Promise<{
     success: boolean;
     error?: string;
     pendingAppsScriptUpdate?: boolean;
+    emailNotification?: EmailNotificationResult;
   }> => {
     if (!sesion) {
       return { success: false, error: 'No hay sesión activa.' };
@@ -739,6 +758,8 @@ export default function App() {
       const res = await updateEstadoEspecialPersonalApi({
         id,
         estado,
+        cantidadAprobada,
+        notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre || '',
@@ -749,7 +770,15 @@ export default function App() {
         setSolicitudesEspecialesPersonal((prev) =>
           prev.map((item) =>
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
-              ? { ...item, estado }
+              ? {
+                  ...item,
+                  estado,
+                  ...(typeof res.cantidadAprobada === 'number'
+                    ? { cantidadAprobada: res.cantidadAprobada }
+                    : typeof cantidadAprobada === 'number'
+                    ? { cantidadAprobada }
+                    : {}),
+                }
               : item
           )
         );
@@ -757,11 +786,14 @@ export default function App() {
       mostrarToast(
         res.pendingAppsScriptUpdate
           ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : res.emailNotification?.sent
+          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
           : `Estado de ${id} actualizado a ${estado}.`
       );
       return {
         success: true,
         pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+        emailNotification: res.emailNotification,
       };
     } catch (err: any) {
       return {
@@ -860,11 +892,14 @@ export default function App() {
 
   const handleActualizarEstadoSolicitudComunidad = async (
     id: string,
-    estado: EstadoSolicitudGeneral
+    estado: EstadoSolicitudGeneral,
+    cantidadAprobada?: number,
+    notificarCorreo?: boolean
   ): Promise<{
     success: boolean;
     error?: string;
     pendingAppsScriptUpdate?: boolean;
+    emailNotification?: EmailNotificationResult;
   }> => {
     if (!sesion) {
       return { success: false, error: 'No hay sesión activa.' };
@@ -873,6 +908,8 @@ export default function App() {
       const res = await updateEstadoSolicitudComunidadApi({
         id,
         estado,
+        cantidadAprobada,
+        notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre || '',
@@ -883,7 +920,15 @@ export default function App() {
         setSolicitudesComunidad((prev) =>
           prev.map((item) =>
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
-              ? { ...item, estado }
+              ? {
+                  ...item,
+                  estado,
+                  ...(typeof res.cantidadAprobada === 'number'
+                    ? { cantidadAprobada: res.cantidadAprobada }
+                    : typeof cantidadAprobada === 'number'
+                    ? { cantidadAprobada }
+                    : {}),
+                }
               : item
           )
         );
@@ -891,11 +936,14 @@ export default function App() {
       mostrarToast(
         res.pendingAppsScriptUpdate
           ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : res.emailNotification?.sent
+          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
           : `Estado de ${id} actualizado a ${estado}.`
       );
       return {
         success: true,
         pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+        emailNotification: res.emailNotification,
       };
     } catch (err: any) {
       return {
@@ -1181,23 +1229,36 @@ export default function App() {
   const handleActualizarEstadoConsolidado = async (
     moduloKey: ModuloConsolidadoKey,
     id: string,
-    estado: EstadoSolicitudGeneral
+    estado: EstadoSolicitudGeneral,
+    cantidadAprobada?: number,
+    notificarCorreo?: boolean
   ): Promise<{
     success: boolean;
     error?: string;
     pendingAppsScriptUpdate?: boolean;
+    emailNotification?: EmailNotificationResult;
   }> => {
     switch (moduloKey) {
       case 'especiales-personal':
-        return handleActualizarEstadoEspecialPersonal(id, estado as EstadoEspecialPersonal);
+        return handleActualizarEstadoEspecialPersonal(
+          id,
+          estado as EstadoEspecialPersonal,
+          cantidadAprobada,
+          notificarCorreo
+        );
       case 'int-ext':
-        return handleActualizarEstadoIntExt(id, estado);
+        return handleActualizarEstadoIntExt(id, estado, cantidadAprobada, notificarCorreo);
       case 'ingresos-seleccion':
         return handleActualizarEstadoIngresosSeleccion(id, estado);
       case 'obsequio-visitantes':
         return handleActualizarEstadoObsequioVisitantes(id, estado);
       case 'solicitud-comunidad':
-        return handleActualizarEstadoSolicitudComunidad(id, estado);
+        return handleActualizarEstadoSolicitudComunidad(
+          id,
+          estado,
+          cantidadAprobada,
+          notificarCorreo
+        );
       default:
         return { success: false, error: 'Módulo no soportado para cambio de estado.' };
     }

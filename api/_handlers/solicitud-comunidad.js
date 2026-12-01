@@ -33,8 +33,16 @@ function inferirSedePorProducto(producto) {
   return '';
 }
 
+function parseCantidadAprobada(raw) {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return undefined;
+  return Math.floor(num);
+}
+
 function normalizarSolicitudComunidad(s) {
   const cantidadNum = Number(s?.cantidad);
+  const cantidadAprobada = parseCantidadAprobada(s?.cantidadAprobada);
   const semanaStr = String(s?.semana || '').match(/(\d+)/)?.[1] || String(s?.semana || '').trim();
   const correoConfirmacionVal = String(s?.correoConfirmacion || '').trim();
   const rawNotif = String(s?.notificado || '').trim();
@@ -58,6 +66,7 @@ function normalizarSolicitudComunidad(s) {
     sede,
     producto: prod,
     cantidad: cantidadNum && !Number.isNaN(cantidadNum) && cantidadNum > 0 ? cantidadNum : 1,
+    ...(cantidadAprobada !== undefined ? { cantidadAprobada } : {}),
     semana: semanaStr,
     fechaEntrega: String(s?.fechaEntrega || '').trim(),
     correoConfirmacion: correoConfirmacionVal,
@@ -189,23 +198,55 @@ export default async function handler(req, res) {
           });
         }
 
+        const hasCantidadAprobada =
+          body?.cantidadAprobada !== undefined &&
+          body?.cantidadAprobada !== null &&
+          body?.cantidadAprobada !== '';
+        const cantidadAprobadaParsed = parseCantidadAprobada(body?.cantidadAprobada);
+        if (hasCantidadAprobada && cantidadAprobadaParsed === undefined) {
+          return res.status(400).json({
+            success: false,
+            error: 'La Cantidad Aprobada debe ser un número entero mayor o igual a 0.',
+          });
+        }
+
+        const deberiaNotificar =
+          (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado') &&
+          body?.notificarCorreo !== false;
+
         let existentes = getSolicitudComunidadStorage();
         let pendingAppsScriptUpdate = false;
+        let emailNotification = null;
 
         if (driveCfg.webhookUrl) {
           try {
             const sheetData = await callAppsScript(driveCfg.webhookUrl);
             if (sheetData?.supportsSolicitudComunidadEstado === true) {
+              const cfgCorreosResp = await resolverCorreosFijosForm('solicitud-comunidad', sheetData);
+              const correoCcResp = cfgCorreosResp.correosTexto || '';
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_solicitud_comunidad',
                 id: idTarget,
                 estado: nuevoEstado,
+                ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
+                notificarCorreo: deberiaNotificar,
+                cc: correoCcResp,
+                replyTo: correoCcResp.split(',')[0]?.trim() || '',
               });
               if (Array.isArray(updRes?.solicitudesComunidad)) {
                 existentes = updRes.solicitudesComunidad.map((r) =>
                   normalizarSolicitudComunidad({ ...r, syncedToDrive: true })
                 );
+              }
+              if (updRes?.emailResult) {
+                emailNotification = updRes.emailResult;
+              }
+              if (
+                (hasCantidadAprobada || deberiaNotificar) &&
+                sheetData?.supportsCantidadAprobadaEstado !== true
+              ) {
+                pendingAppsScriptUpdate = true;
               }
             } else {
               pendingAppsScriptUpdate = true;
@@ -217,10 +258,16 @@ export default async function handler(req, res) {
         }
 
         let encontradoLocal = false;
+        let itemActualizado = null;
         const actualizadas = existentes.map((r) => {
           if (String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
             encontradoLocal = true;
-            return normalizarSolicitudComunidad({ ...r, estado: nuevoEstado });
+            itemActualizado = normalizarSolicitudComunidad({
+              ...r,
+              estado: nuevoEstado,
+              ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
+            });
+            return itemActualizado;
           }
           return normalizarSolicitudComunidad(r);
         });
@@ -229,13 +276,110 @@ export default async function handler(req, res) {
           saveSolicitudComunidadStorage(actualizadas);
         }
 
+        if (deberiaNotificar && !emailNotification && driveCfg.webhookUrl && pendingAppsScriptUpdate && itemActualizado && EMAIL_REGEX.test(String(itemActualizado.correoConfirmacion || '').trim())) {
+          emailNotification = {
+            requested: true,
+            sent: false,
+            to: itemActualizado.correoConfirmacion,
+            error:
+              'Actualice el código de Google Apps Script desde Administración → Google Drive (Nueva versión) para enviar respuestas automáticas y guardar Cantidad Aprobada en Sheets.',
+            needsAppsScriptUpdate: true,
+          };
+        }
+
         return res.status(200).json({
           success: true,
           id: idTarget,
           estado: nuevoEstado,
+          ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
           solicitudes: actualizadas,
           pendingAppsScriptUpdate,
+          emailNotification,
         });
+      }
+
+      // Enviar correo de respuesta al solicitante según el estado actual (Aprobado / No Aprobado)
+      if (body?.action === 'notificar_respuesta') {
+        if (!verificarAutorizacionEditorEstado(body?.usuarioCodigo, body?.usuarioCargo)) {
+          return res.status(403).json({
+            success: false,
+            error:
+              'Solo administradores y ANALISTA GESTIÓN HUMANA están autorizados para enviar la respuesta de estado.',
+          });
+        }
+
+        const itemResp = body?.item || {};
+        const correoResp = String(itemResp?.correoConfirmacion || '').trim();
+        if (!EMAIL_REGEX.test(correoResp)) {
+          return res.status(400).json({
+            success: false,
+            error: 'La solicitud no tiene un Correo de confirmación válido.',
+          });
+        }
+
+        if (!driveCfg.webhookUrl) {
+          return res.status(200).json({
+            success: true,
+            emailNotification: {
+              requested: true,
+              sent: false,
+              to: correoResp,
+              error: 'No hay URL de webhook de Google Apps Script configurada.',
+            },
+          });
+        }
+
+        try {
+          const sheetData = await callAppsScript(driveCfg.webhookUrl);
+          if (sheetData?.supportsCantidadAprobadaEstado !== true) {
+            return res.status(200).json({
+              success: true,
+              pendingAppsScriptUpdate: true,
+              emailNotification: {
+                requested: true,
+                sent: false,
+                to: correoResp,
+                error:
+                  'Actualice el código de Google Apps Script desde Administración → Google Drive (Nueva versión) para enviar respuestas desde el sistema.',
+              },
+            });
+          }
+
+          const cfgCorreosResp = await resolverCorreosFijosForm('solicitud-comunidad', sheetData);
+          const correoCcResp = cfgCorreosResp.correosTexto || '';
+          const mailRes = await callAppsScript(driveCfg.webhookUrl, {
+            action: 'notificar_respuesta_solicitud_comunidad',
+            item: itemResp,
+            cc: correoCcResp,
+            replyTo: correoCcResp.split(',')[0]?.trim() || '',
+          });
+          return res.status(200).json({
+            success: true,
+            emailNotification: {
+              requested: true,
+              sent: !!mailRes?.emailSent,
+              to: mailRes?.to || correoResp,
+              senderEmail: mailRes?.senderEmail || '',
+              error: mailRes?.emailSent
+                ? ''
+                : formatearErrorCorreo(
+                    mailRes?.emailError ||
+                      mailRes?.message ||
+                      'No se pudo enviar el correo de respuesta.'
+                  ),
+            },
+          });
+        } catch (errResp) {
+          return res.status(200).json({
+            success: true,
+            emailNotification: {
+              requested: true,
+              sent: false,
+              to: correoResp,
+              error: formatearErrorCorreo(errResp?.message || errResp),
+            },
+          });
+        }
       }
 
       // Reintento de correo sin duplicar filas en Sheets

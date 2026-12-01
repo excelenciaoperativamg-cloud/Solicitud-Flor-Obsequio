@@ -69,8 +69,16 @@ function esSolicitudDelUsuario(solicitud, usuarioNombre, cedula) {
   return (usuSol && usuSol === nomUser) || (nomSol && nomSol === nomUser);
 }
 
+function parseCantidadAprobada(raw) {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return undefined;
+  return Math.floor(num);
+}
+
 function normalizarEspecialPersonal(s) {
   const cantidadNum = Number(s?.cantidad);
+  const cantidadAprobada = parseCantidadAprobada(s?.cantidadAprobada);
   const semanaStr = String(s?.semana || '').match(/(\d+)/)?.[1] || String(s?.semana || '').trim();
   const correoConfirmacionVal = String(s?.correoConfirmacion || '').trim();
   const notificadoVal = String(s?.notificado || '').trim();
@@ -85,6 +93,7 @@ function normalizarEspecialPersonal(s) {
     producto: String(s?.producto || '').trim(),
     color: String(s?.color || '').trim(),
     cantidad: cantidadNum && !Number.isNaN(cantidadNum) && cantidadNum > 0 ? cantidadNum : 1,
+    ...(cantidadAprobada !== undefined ? { cantidadAprobada } : {}),
     motivo: String(s?.motivo || '').trim(),
     semana: semanaStr,
     fechaEntrega: String(s?.fechaEntrega || '').trim(),
@@ -282,6 +291,22 @@ export default async function handler(req, res) {
           });
         }
 
+        const hasCantidadAprobada =
+          body?.cantidadAprobada !== undefined &&
+          body?.cantidadAprobada !== null &&
+          body?.cantidadAprobada !== '';
+        const cantidadAprobadaParsed = parseCantidadAprobada(body?.cantidadAprobada);
+        if (hasCantidadAprobada && cantidadAprobadaParsed === undefined) {
+          return res.status(400).json({
+            success: false,
+            error: 'La Cantidad Aprobada debe ser un número entero mayor o igual a 0.',
+          });
+        }
+
+        const deberiaNotificar =
+          (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado') &&
+          body?.notificarCorreo !== false;
+
         let existentes = getEspecialesPersonalStorage();
         let pendingAppsScriptUpdate = false;
         let emailNotification = null;
@@ -290,12 +315,17 @@ export default async function handler(req, res) {
           try {
             const sheetData = await callAppsScript(driveCfg.webhookUrl);
             if (sheetData?.supportsEspecialesPersonalEstado === true) {
+              const cfgCorreosResp = await resolverCorreosFijosForm('especiales-personal', sheetData);
+              const correoCcResp = cfgCorreosResp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_especial_personal',
                 id: idTarget,
                 estado: nuevoEstado,
+                ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
-                notificarCorreo: !!body?.notificarCorreo,
+                notificarCorreo: deberiaNotificar,
+                cc: correoCcResp,
+                replyTo: correoCcResp.split(',')[0]?.trim() || CORREO_NOTIFICADO_FIJO_EP,
               });
               if (Array.isArray(updRes?.solicitudesEspecialesPersonal)) {
                 existentes = updRes.solicitudesEspecialesPersonal.map((r) =>
@@ -304,6 +334,9 @@ export default async function handler(req, res) {
               }
               if (updRes?.emailResult) {
                 emailNotification = updRes.emailResult;
+              }
+              if (hasCantidadAprobada && sheetData?.supportsCantidadAprobadaEstado !== true) {
+                pendingAppsScriptUpdate = true;
               }
             } else {
               pendingAppsScriptUpdate = true;
@@ -315,10 +348,16 @@ export default async function handler(req, res) {
         }
 
         let encontradoLocal = false;
+        let itemActualizado = null;
         const actualizadas = existentes.map((r) => {
           if (String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
             encontradoLocal = true;
-            return normalizarEspecialPersonal({ ...r, estado: nuevoEstado });
+            itemActualizado = normalizarEspecialPersonal({
+              ...r,
+              estado: nuevoEstado,
+              ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
+            });
+            return itemActualizado;
           }
           return r;
         });
@@ -327,10 +366,44 @@ export default async function handler(req, res) {
           saveEspecialesPersonalStorage(actualizadas);
         }
 
+        if (deberiaNotificar && !emailNotification && driveCfg.webhookUrl && !pendingAppsScriptUpdate && itemActualizado && EMAIL_REGEX.test(String(itemActualizado.correoConfirmacion || '').trim())) {
+          try {
+            const cfgCorreosResp = await resolverCorreosFijosForm('especiales-personal');
+            const correoCcResp = cfgCorreosResp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
+            const mailRes = await callAppsScript(driveCfg.webhookUrl, {
+              action: 'notificar_respuesta_especial_personal',
+              item: itemActualizado,
+              cc: correoCcResp,
+              replyTo: correoCcResp.split(',')[0]?.trim() || CORREO_NOTIFICADO_FIJO_EP,
+            });
+            emailNotification = {
+              requested: true,
+              sent: !!mailRes?.emailSent,
+              to: mailRes?.to || itemActualizado.correoConfirmacion,
+              senderEmail: mailRes?.senderEmail || '',
+              error: mailRes?.emailSent
+                ? ''
+                : formatearErrorCorreo(
+                    mailRes?.emailError ||
+                      mailRes?.message ||
+                      'No se pudo enviar el correo de respuesta.'
+                  ),
+            };
+          } catch (mailErr) {
+            emailNotification = {
+              requested: true,
+              sent: false,
+              to: itemActualizado.correoConfirmacion,
+              error: formatearErrorCorreo(mailErr?.message || mailErr),
+            };
+          }
+        }
+
         return res.status(200).json({
           success: true,
           id: idTarget,
           estado: nuevoEstado,
+          ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
           solicitudes: actualizadas,
           pendingAppsScriptUpdate,
           emailNotification,

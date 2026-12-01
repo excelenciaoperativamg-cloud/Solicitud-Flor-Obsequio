@@ -47,6 +47,7 @@ export interface SolicitudIntExt {
   observacion: string;
   correoConfirmacion?: string;
   fotoCarta?: string;
+  cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
   syncedToDrive?: boolean;
@@ -69,6 +70,7 @@ export interface EspecialPersonal {
   correoConfirmacion?: string;
   observacion?: string;
   fotoCarta?: string;
+  cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
   syncedToDrive?: boolean;
@@ -90,6 +92,7 @@ export interface SolicitudComunidad {
   correoConfirmacion?: string;
   observacion?: string;
   fotoCarta?: string;
+  cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
   syncedToDrive?: boolean;

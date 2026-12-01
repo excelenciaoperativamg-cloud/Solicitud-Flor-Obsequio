@@ -579,9 +579,10 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
       'Fecha Entrega': s.fechaEntrega,
       'Hora Entrega': s.horaEntrega || '',
       Observación: s.observacion,
-      'Correo de confirmación': s.correoConfirmacion || '',
+      'Cantidad Aprobada': typeof s.cantidadAprobada === 'number' ? s.cantidadAprobada : '',
       Estado: obtenerEstadoRealIntExt(s),
       Notificado: obtenerNotificadoRealIntExt(s),
+      'Correo de confirmación': s.correoConfirmacion || '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -801,18 +802,18 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                   {obtenerNotificadoRealIntExt(primeraExitosa)}
                 </span>
               </div>
-              {primeraExitosa.observacion && (
-                <div className="pt-2 border-t border-slate-200">
-                  <span className="text-slate-500 block mb-0.5">Observación:</span>
-                  <p className="text-slate-800 font-medium">{primeraExitosa.observacion}</p>
-                </div>
-              )}
               {primeraExitosa.correoConfirmacion && (
-                <div className="flex justify-between gap-3 pt-2 border-t border-slate-200">
+                <div className="flex justify-between gap-3">
                   <span className="text-slate-500 shrink-0">Correo de confirmación:</span>
                   <span className="font-bold text-[#0a2958] break-all text-right">
                     {primeraExitosa.correoConfirmacion}
                   </span>
+                </div>
+              )}
+              {primeraExitosa.observacion && (
+                <div className="pt-2 border-t border-slate-200">
+                  <span className="text-slate-500 block mb-0.5">Observación:</span>
+                  <p className="text-slate-800 font-medium">{primeraExitosa.observacion}</p>
                 </div>
               )}
             </div>
@@ -1557,15 +1558,16 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <th className="py-2.5 px-3">Fecha Entrega</th>
                 <th className="py-2.5 px-3">Hora Entrega</th>
                 <th className="py-2.5 px-3">Observación</th>
-                <th className="py-2.5 px-3">Correo de confirmación</th>
+                <th className="py-2.5 px-3 text-right">Cantidad Aprobada</th>
                 <th className="py-2.5 px-3">Estado</th>
                 <th className="py-2.5 px-3">Notificado</th>
+                <th className="py-2.5 px-3">Correo de confirmación</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={16} className="py-8 text-center text-slate-400">
                     {solicitudesIntExt.length === 0
                       ? 'No hay registros en Especiales Empresa todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -1594,8 +1596,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                       <td className="py-2.5 px-3 max-w-xs truncate" title={s.observacion}>
                         {s.observacion || '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-medium text-[#0a2958] max-w-[200px] truncate" title={s.correoConfirmacion || ''}>
-                        {s.correoConfirmacion || '—'}
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0a2958]">
+                        {typeof s.cantidadAprobada === 'number' ? s.cantidadAprobada : '—'}
                       </td>
                       <td
                         className={`py-2.5 px-3 whitespace-nowrap font-bold ${
@@ -1613,6 +1615,9 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                         title={notificadoMostrar}
                       >
                         {notificadoMostrar}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[#0a2958] max-w-[200px] truncate" title={s.correoConfirmacion || ''}>
+                        {s.correoConfirmacion || '—'}
                       </td>
                     </tr>
                   );

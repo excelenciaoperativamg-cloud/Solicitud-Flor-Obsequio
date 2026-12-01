@@ -26,7 +26,12 @@ import {
   PermisosFormulariosMap,
   EstadoSolicitudGeneral,
 } from '../types';
-import { notifyRespuestaEspecialPersonalApi } from '../services/apiClient';
+import {
+  EmailNotificationResult,
+  notifyRespuestaEspecialPersonalApi,
+  notifyRespuestaIntExtApi,
+  notifyRespuestaSolicitudComunidadApi,
+} from '../services/apiClient';
 import { formatShortDate, getISOWeekNumber } from '../utils/dateUtils';
 import { puedeEditarEstadoConsolidado } from '../utils/roles';
 import { ESTADOS_SOLICITUD_GENERAL } from '../utils/correosAutorizados';
@@ -79,13 +84,25 @@ interface ConsolidadoItem {
   productoRaw: string;
   productoNorm: string;
   cantidad: number;
+  cantidadAprobada?: number;
   motivo: string;
   observacion: string;
   estado: EstadoSolicitudGeneral;
   notificado: string;
+  correoConfirmacion: string;
   fotoCarta: string;
   ordenTimestamp: number;
   rawEspecialPersonal?: EspecialPersonal;
+  rawIntExt?: SolicitudIntExt;
+  rawSolicitudComunidad?: SolicitudComunidad;
+}
+
+function soportaAprobacionYCorreo(moduloKey: ModuloConsolidadoKey): boolean {
+  return (
+    moduloKey === 'especiales-personal' ||
+    moduloKey === 'int-ext' ||
+    moduloKey === 'solicitud-comunidad'
+  );
 }
 
 interface ConsolidadoModuleProps {
@@ -100,11 +117,14 @@ interface ConsolidadoModuleProps {
   onActualizarEstado?: (
     moduloKey: ModuloConsolidadoKey,
     id: string,
-    estado: EstadoSolicitudGeneral
+    estado: EstadoSolicitudGeneral,
+    cantidadAprobada?: number,
+    notificarCorreo?: boolean
   ) => Promise<{
     success: boolean;
     error?: string;
     pendingAppsScriptUpdate?: boolean;
+    emailNotification?: EmailNotificationResult;
   }>;
 }
 
@@ -249,7 +269,11 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     type: 'success' | 'error' | 'warning';
     text: string;
   } | null>(null);
+  const [cantidadesAprobadasDraft, setCantidadesAprobadasDraft] = useState<Record<string, string>>(
+    {}
+  );
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
+  const cantidadAprobadaInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -293,10 +317,13 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoRaw: r.producto || '',
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
+        cantidadAprobada:
+          typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
+        correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
         rawEspecialPersonal: r,
@@ -323,12 +350,16 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoRaw: r.producto || '',
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
+        cantidadAprobada:
+          typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
+        correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
+        rawIntExt: r,
       });
     }
 
@@ -352,10 +383,12 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoRaw: r.producto || '',
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
+        cantidadAprobada: undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
+        correoConfirmacion: '',
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -387,10 +420,12 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoRaw: r.producto || '',
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
+        cantidadAprobada: undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
+        correoConfirmacion: '',
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
@@ -417,12 +452,16 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoRaw: r.producto || '',
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
+        cantidadAprobada:
+          typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
+        correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
+        rawSolicitudComunidad: r,
       });
     }
 
@@ -438,6 +477,23 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     obsequioVisitantes,
     solicitudesComunidad,
   ]);
+
+  useEffect(() => {
+    setCantidadesAprobadasDraft((prev) => {
+      const next: Record<string, string> = {};
+      for (const item of registrosConsolidados) {
+        if (!soportaAprobacionYCorreo(item.moduloKey)) continue;
+        if (actualizandoEstadoUid === item.uid && prev[item.uid] !== undefined) {
+          next[item.uid] = prev[item.uid];
+        } else if (typeof item.cantidadAprobada === 'number') {
+          next[item.uid] = String(item.cantidadAprobada);
+        } else if (prev[item.uid] !== undefined) {
+          next[item.uid] = prev[item.uid];
+        }
+      }
+      return next;
+    });
+  }, [registrosConsolidados, actualizandoEstadoUid]);
 
   // Opciones disponibles de Semana (ordenadas descendente)
   const semanasDisponibles = useMemo(() => {
@@ -508,7 +564,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           r.productoRaw.toLowerCase().includes(q) ||
           r.productoNorm.toLowerCase().includes(q) ||
           r.motivo.toLowerCase().includes(q) ||
-          r.observacion.toLowerCase().includes(q);
+          r.observacion.toLowerCase().includes(q) ||
+          r.correoConfirmacion.toLowerCase().includes(q);
         if (!hay) return false;
       }
       return true;
@@ -608,6 +665,21 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     return registrosConsolidados.find((r) => r.uid === detalleUidSeleccionado) || null;
   }, [detalleUidSeleccionado, registrosConsolidados]);
 
+  const obtenerValorCantidadDraft = (item: ConsolidadoItem): string => {
+    if (cantidadesAprobadasDraft[item.uid] !== undefined) {
+      return cantidadesAprobadasDraft[item.uid];
+    }
+    return typeof item.cantidadAprobada === 'number' ? String(item.cantidadAprobada) : '';
+  };
+
+  const handleCantidadAprobadaInputChange = (uid: string, rawValue: string) => {
+    const soloDigitos = rawValue.replace(/[^\d]/g, '');
+    setCantidadesAprobadasDraft((prev) => ({
+      ...prev,
+      [uid]: soloDigitos,
+    }));
+  };
+
   const handleCambiarEstado = async (
     item: ConsolidadoItem,
     nuevoEstado: EstadoSolicitudGeneral
@@ -615,17 +687,83 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     if (!onActualizarEstado) return;
     if (nuevoEstado === item.estado) return;
 
+    const soportaAprobacion = soportaAprobacionYCorreo(item.moduloKey);
+    let cantidadAprobadaParaEnviar: number | undefined;
+
+    if (soportaAprobacion) {
+      const rawDraft = obtenerValorCantidadDraft(item).trim();
+      if (nuevoEstado === 'Aprobado' && rawDraft === '') {
+        setFeedbackEstado({
+          type: 'warning',
+          text: `Digite primero la Cantidad Aprobada antes de aprobar la solicitud ${item.id}.`,
+        });
+        cantidadAprobadaInputRefs.current[item.uid]?.focus();
+        return;
+      }
+      if (nuevoEstado === 'No Aprobado' && rawDraft === '') {
+        cantidadAprobadaParaEnviar = 0;
+        setCantidadesAprobadasDraft((prev) => ({ ...prev, [item.uid]: '0' }));
+      } else if (rawDraft !== '') {
+        const parsed = Math.floor(Number(rawDraft));
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `La Cantidad Aprobada de ${item.id} debe ser un número entero mayor o igual a 0.`,
+          });
+          cantidadAprobadaInputRefs.current[item.uid]?.focus();
+          return;
+        }
+        cantidadAprobadaParaEnviar = parsed;
+      }
+    }
+
+    const notificarCorreo =
+      soportaAprobacion && (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado');
+
     setActualizandoEstadoUid(item.uid);
     setFeedbackEstado(null);
     try {
-      const res = await onActualizarEstado(item.moduloKey, item.id, nuevoEstado);
+      const res = await onActualizarEstado(
+        item.moduloKey,
+        item.id,
+        nuevoEstado,
+        cantidadAprobadaParaEnviar,
+        notificarCorreo
+      );
       if (res.success) {
-        setFeedbackEstado({
-          type: res.pendingAppsScriptUpdate ? 'warning' : 'success',
-          text: res.pendingAppsScriptUpdate
-            ? `Estado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEstado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets.`
-            : `Estado de ${item.id} (${item.moduloLabel}) actualizado a "${nuevoEstado}" en Google Sheets.`,
-        });
+        if (res.pendingAppsScriptUpdate) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `Estado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEstado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets y enviar el correo automático.`,
+          });
+        } else if (notificarCorreo && res.emailNotification?.sent) {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Estado${
+              typeof cantidadAprobadaParaEnviar === 'number'
+                ? ` y Cantidad Aprobada (${cantidadAprobadaParaEnviar})`
+                : ''
+            } de ${item.id} (${item.moduloLabel}) actualizado a "${nuevoEstado}" y correo enviado automáticamente a ${
+              res.emailNotification.to || item.correoConfirmacion
+            }.`,
+          });
+        } else if (notificarCorreo && res.emailNotification && !res.emailNotification.sent) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `Estado${
+              typeof cantidadAprobadaParaEnviar === 'number'
+                ? ` y Cantidad Aprobada (${cantidadAprobadaParaEnviar})`
+                : ''
+            } de ${item.id} guardado en Google Sheets, pero no se pudo enviar el correo automático: ${
+              res.emailNotification.error || 'verifique el Correo de confirmación.'
+            }`,
+          });
+        } else {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Estado de ${item.id} (${item.moduloLabel}) actualizado a "${nuevoEstado}" en Google Sheets.`,
+          });
+        }
       } else {
         setFeedbackEstado({
           type: 'error',
@@ -637,28 +775,131 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     }
   };
 
-  const handleEnviarRespuestaEspecialPersonal = async (item: ConsolidadoItem) => {
-    const raw = item.rawEspecialPersonal;
-    if (!raw?.correoConfirmacion) return;
+  const handleGuardarSoloCantidadYNotificar = async (item: ConsolidadoItem) => {
+    if (!onActualizarEstado || !soportaAprobacionYCorreo(item.moduloKey)) return;
+    const rawDraft = obtenerValorCantidadDraft(item).trim();
+    if (rawDraft === '') {
+      setFeedbackEstado({
+        type: 'warning',
+        text: `Digite primero la Cantidad Aprobada para ${item.id}.`,
+      });
+      cantidadAprobadaInputRefs.current[item.uid]?.focus();
+      return;
+    }
+    const parsed = Math.floor(Number(rawDraft));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setFeedbackEstado({
+        type: 'warning',
+        text: `La Cantidad Aprobada de ${item.id} debe ser un número entero mayor o igual a 0.`,
+      });
+      return;
+    }
+
+    const notificarCorreo = item.estado === 'Aprobado' || item.estado === 'No Aprobado';
+    setActualizandoEstadoUid(item.uid);
+    setFeedbackEstado(null);
+    try {
+      const res = await onActualizarEstado(
+        item.moduloKey,
+        item.id,
+        item.estado,
+        parsed,
+        notificarCorreo
+      );
+      if (res.success) {
+        if (res.pendingAppsScriptUpdate) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `Cantidad Aprobada (${parsed}) de ${item.id} guardada en respaldo local. Actualice Google Apps Script para sincronizar y enviar el correo.`,
+          });
+        } else if (notificarCorreo && res.emailNotification?.sent) {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Cantidad Aprobada (${parsed}) de ${item.id} guardada y correo enviado automáticamente a ${
+              res.emailNotification.to || item.correoConfirmacion
+            }.`,
+          });
+        } else if (notificarCorreo && res.emailNotification && !res.emailNotification.sent) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `Cantidad Aprobada (${parsed}) guardada para ${item.id}, pero no se pudo enviar el correo: ${
+              res.emailNotification.error || 'verifique el Correo de confirmación.'
+            }`,
+          });
+        } else {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Cantidad Aprobada (${parsed}) de ${item.id} guardada en Google Sheets.`,
+          });
+        }
+      } else {
+        setFeedbackEstado({
+          type: 'error',
+          text: res.error || `No se pudo guardar la Cantidad Aprobada de ${item.id}.`,
+        });
+      }
+    } finally {
+      setActualizandoEstadoUid(null);
+    }
+  };
+
+  const handleEnviarRespuestaCorreo = async (item: ConsolidadoItem) => {
+    if (!soportaAprobacionYCorreo(item.moduloKey) || !item.correoConfirmacion) return;
+    const rawDraft = obtenerValorCantidadDraft(item).trim();
+    const cantAprobada =
+      rawDraft !== '' && Number.isFinite(Number(rawDraft))
+        ? Math.max(0, Math.floor(Number(rawDraft)))
+        : item.cantidadAprobada;
+
     setEnviandoRespuestaUid(item.uid);
     setFeedbackEstado(null);
     try {
-      const res = await notifyRespuestaEspecialPersonalApi({
-        item: { ...raw, estado: item.estado },
-        usuarioCodigo: sesion?.codigo || '',
-        usuarioCargo: sesion?.cargo || '',
-      });
+      let res: EmailNotificationResult & { pendingAppsScriptUpdate?: boolean };
+      if (item.moduloKey === 'especiales-personal' && item.rawEspecialPersonal) {
+        res = await notifyRespuestaEspecialPersonalApi({
+          item: {
+            ...item.rawEspecialPersonal,
+            estado: item.estado,
+            ...(typeof cantAprobada === 'number' ? { cantidadAprobada: cantAprobada } : {}),
+          },
+          usuarioCodigo: sesion?.codigo || '',
+          usuarioCargo: sesion?.cargo || '',
+        });
+      } else if (item.moduloKey === 'int-ext' && item.rawIntExt) {
+        res = await notifyRespuestaIntExtApi({
+          item: {
+            ...item.rawIntExt,
+            estado: item.estado,
+            ...(typeof cantAprobada === 'number' ? { cantidadAprobada: cantAprobada } : {}),
+          },
+          usuarioCodigo: sesion?.codigo || '',
+          usuarioCargo: sesion?.cargo || '',
+        });
+      } else if (item.moduloKey === 'solicitud-comunidad' && item.rawSolicitudComunidad) {
+        res = await notifyRespuestaSolicitudComunidadApi({
+          item: {
+            ...item.rawSolicitudComunidad,
+            estado: item.estado,
+            ...(typeof cantAprobada === 'number' ? { cantidadAprobada: cantAprobada } : {}),
+          },
+          usuarioCodigo: sesion?.codigo || '',
+          usuarioCargo: sesion?.cargo || '',
+        });
+      } else {
+        return;
+      }
+
       if (res.sent) {
         setFeedbackEstado({
           type: 'success',
-          text: `Respuesta enviada a ${raw.correoConfirmacion} para ${item.id}.`,
+          text: `Respuesta enviada a ${res.to || item.correoConfirmacion} para ${item.id}.`,
         });
       } else {
         setFeedbackEstado({
           type: res.pendingAppsScriptUpdate ? 'warning' : 'error',
           text:
             res.error ||
-            `No se pudo enviar la respuesta al correo ${raw.correoConfirmacion}.`,
+            `No se pudo enviar la respuesta al correo ${item.correoConfirmacion}.`,
         });
       }
     } finally {
@@ -694,8 +935,13 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       Motivo: r.motivo,
       'Fecha Entrega': r.fechaEntrega,
       'Hora Entrega': r.horaEntrega || '—',
+      'Cantidad Aprobada':
+        soportaAprobacionYCorreo(r.moduloKey) && typeof r.cantidadAprobada === 'number'
+          ? r.cantidadAprobada
+          : '',
       Estado: r.estado,
       Notificado: r.notificado,
+      'Correo de confirmación': r.correoConfirmacion || '',
       Observación: r.observacion || '—',
     }));
     const wsDetalle = XLSX.utils.json_to_sheet(rowsDetalle);
@@ -1094,8 +1340,10 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Producto</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant.</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Entrega</th>
+                  <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant. Aprobada</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Estado</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Notificado</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Correo de confirmación</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Detalle</th>
                 </tr>
               </thead>
@@ -1155,6 +1403,52 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                       )}
                     </td>
 
+                    <td className="py-2.5 px-3.5 whitespace-nowrap text-right">
+                      {soportaAprobacionYCorreo(item.moduloKey) ? (
+                        puedeEditarEstado && onActualizarEstado ? (
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <input
+                              ref={(el) => {
+                                cantidadAprobadaInputRefs.current[item.uid] = el;
+                              }}
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={`Cantidad aprobada para ${item.id}`}
+                              value={obtenerValorCantidadDraft(item)}
+                              disabled={actualizandoEstadoUid === item.uid}
+                              onChange={(e) =>
+                                handleCantidadAprobadaInputChange(item.uid, e.target.value)
+                              }
+                              placeholder="Cant."
+                              className="w-16 px-2 py-1 text-right text-xs font-mono tabular-nums font-bold text-[#0a2958] bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0a2958]/20 focus:border-[#0a2958] disabled:opacity-60"
+                            />
+                            {(item.estado === 'Aprobado' || item.estado === 'No Aprobado') &&
+                              obtenerValorCantidadDraft(item).trim() !== '' &&
+                              Number(obtenerValorCantidadDraft(item).trim()) !==
+                                item.cantidadAprobada && (
+                                <button
+                                  type="button"
+                                  disabled={actualizandoEstadoUid === item.uid}
+                                  onClick={() => handleGuardarSoloCantidadYNotificar(item)}
+                                  title="Guardar Cantidad Aprobada y enviar correo"
+                                  className="p-1.5 rounded-lg bg-[#0a2958] hover:bg-[#0d3470] text-white transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                          </div>
+                        ) : (
+                          <span className="font-mono tabular-nums font-bold text-[#0a2958]">
+                            {typeof item.cantidadAprobada === 'number'
+                              ? item.cantidadAprobada
+                              : '—'}
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+
                     <td className="py-2.5 px-3.5 whitespace-nowrap">
                       {puedeEditarEstado && onActualizarEstado ? (
                         <div className="flex items-center gap-1.5">
@@ -1185,17 +1479,17 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                           {actualizandoEstadoUid === item.uid && (
                             <RefreshCw className="w-3.5 h-3.5 text-[#0a2958] animate-spin shrink-0" />
                           )}
-                          {item.moduloKey === 'especiales-personal' &&
+                          {soportaAprobacionYCorreo(item.moduloKey) &&
                             (item.estado === 'Aprobado' || item.estado === 'No Aprobado') &&
-                            item.rawEspecialPersonal?.correoConfirmacion && (
+                            item.correoConfirmacion && (
                               <button
                                 type="button"
                                 disabled={
                                   enviandoRespuestaUid === item.uid ||
                                   actualizandoEstadoUid === item.uid
                                 }
-                                onClick={() => handleEnviarRespuestaEspecialPersonal(item)}
-                                title={`Enviar respuesta a ${item.rawEspecialPersonal.correoConfirmacion}`}
+                                onClick={() => handleEnviarRespuestaCorreo(item)}
+                                title={`Reenviar respuesta a ${item.correoConfirmacion}`}
                                 className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#0a2958]/10 text-[#0a2958] transition cursor-pointer disabled:opacity-50"
                               >
                                 {enviandoRespuestaUid === item.uid ? (
@@ -1227,6 +1521,13 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                       title={item.notificado}
                     >
                       {item.notificado}
+                    </td>
+
+                    <td
+                      className="py-2.5 px-3.5 max-w-[200px] text-[#0a2958] font-medium truncate"
+                      title={item.correoConfirmacion || ''}
+                    >
+                      {item.correoConfirmacion || '—'}
                     </td>
 
                     <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
@@ -1335,34 +1636,114 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                 <span className="font-semibold text-slate-800">{detalleSeleccionado.motivo}</span>
               </div>
 
+              {soportaAprobacionYCorreo(detalleSeleccionado.moduloKey) && (
+                <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <span className="text-slate-500 block mb-1">Cantidad Aprobada</span>
+                    {puedeEditarEstado && onActualizarEstado ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={`Cantidad aprobada en detalle para ${detalleSeleccionado.id}`}
+                          value={obtenerValorCantidadDraft(detalleSeleccionado)}
+                          disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                          onChange={(e) =>
+                            handleCantidadAprobadaInputChange(
+                              detalleSeleccionado.uid,
+                              e.target.value
+                            )
+                          }
+                          placeholder="Cant."
+                          className="w-24 px-2.5 py-1.5 text-right text-xs font-mono tabular-nums font-bold text-[#0a2958] bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0a2958]/20 focus:border-[#0a2958] disabled:opacity-60"
+                        />
+                        {(detalleSeleccionado.estado === 'Aprobado' ||
+                          detalleSeleccionado.estado === 'No Aprobado') &&
+                          obtenerValorCantidadDraft(detalleSeleccionado).trim() !== '' &&
+                          Number(obtenerValorCantidadDraft(detalleSeleccionado).trim()) !==
+                            detalleSeleccionado.cantidadAprobada && (
+                            <button
+                              type="button"
+                              disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                              onClick={() =>
+                                handleGuardarSoloCantidadYNotificar(detalleSeleccionado)
+                              }
+                              title="Guardar Cantidad Aprobada y enviar correo"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0a2958] hover:bg-[#0d3470] text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Guardar</span>
+                            </button>
+                          )}
+                      </div>
+                    ) : (
+                      <span className="font-mono tabular-nums font-bold text-[#0a2958]">
+                        {typeof detalleSeleccionado.cantidadAprobada === 'number'
+                          ? detalleSeleccionado.cantidadAprobada
+                          : '—'}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block mb-1">Correo de confirmación</span>
+                    <span className="font-semibold text-[#0a2958] break-all">
+                      {detalleSeleccionado.correoConfirmacion || '—'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
                   <span className="text-slate-500 block mb-1">Estado</span>
                   {puedeEditarEstado && onActualizarEstado ? (
-                    <select
-                      aria-label={`Cambiar estado de ${detalleSeleccionado.id}`}
-                      value={detalleSeleccionado.estado}
-                      disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
-                      onChange={(e) =>
-                        handleCambiarEstado(
-                          detalleSeleccionado,
-                          e.target.value as EstadoSolicitudGeneral
-                        )
-                      }
-                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
-                        esEstadoPendienteAprobacion(detalleSeleccionado.estado)
-                          ? 'bg-amber-50 border-amber-300 text-amber-800'
-                          : esEstadoNoAprobado(detalleSeleccionado.estado)
-                          ? 'bg-rose-50 border-rose-300 text-rose-800'
-                          : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                      }`}
-                    >
-                      {ESTADOS_SOLICITUD_GENERAL.map((est) => (
-                        <option key={est} value={est}>
-                          {est}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label={`Cambiar estado de ${detalleSeleccionado.id}`}
+                        value={detalleSeleccionado.estado}
+                        disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                        onChange={(e) =>
+                          handleCambiarEstado(
+                            detalleSeleccionado,
+                            e.target.value as EstadoSolicitudGeneral
+                          )
+                        }
+                        className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
+                          esEstadoPendienteAprobacion(detalleSeleccionado.estado)
+                            ? 'bg-amber-50 border-amber-300 text-amber-800'
+                            : esEstadoNoAprobado(detalleSeleccionado.estado)
+                            ? 'bg-rose-50 border-rose-300 text-rose-800'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        }`}
+                      >
+                        {ESTADOS_SOLICITUD_GENERAL.map((est) => (
+                          <option key={est} value={est}>
+                            {est}
+                          </option>
+                        ))}
+                      </select>
+                      {soportaAprobacionYCorreo(detalleSeleccionado.moduloKey) &&
+                        (detalleSeleccionado.estado === 'Aprobado' ||
+                          detalleSeleccionado.estado === 'No Aprobado') &&
+                        detalleSeleccionado.correoConfirmacion && (
+                          <button
+                            type="button"
+                            disabled={
+                              enviandoRespuestaUid === detalleSeleccionado.uid ||
+                              actualizandoEstadoUid === detalleSeleccionado.uid
+                            }
+                            onClick={() => handleEnviarRespuestaCorreo(detalleSeleccionado)}
+                            title={`Reenviar respuesta a ${detalleSeleccionado.correoConfirmacion}`}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#0a2958]/10 text-[#0a2958] transition cursor-pointer disabled:opacity-50"
+                          >
+                            {enviandoRespuestaUid === detalleSeleccionado.uid ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Mail className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                    </div>
                   ) : (
                     <span className={`font-bold ${colorEstadoTexto(detalleSeleccionado.estado)}`}>
                       {detalleSeleccionado.estado}
