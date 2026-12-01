@@ -6,7 +6,7 @@ import {
   callAppsScript,
   verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
-import { obtenerCorreosFijosForm } from './correos-autorizados.js';
+import { resolverCorreosFijosForm } from './correos-autorizados.js';
 
 const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso']);
 const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
@@ -199,7 +199,7 @@ export default async function handler(req, res) {
       // Reintento de envío de correo para solicitudes ya registradas (sin duplicar filas)
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const cfgCorreos = obtenerCorreosFijosForm('int-ext');
+        const cfgCorreos = await resolverCorreosFijosForm('int-ext');
         const candNotifItem =
           itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
             ? itemsRetry[0]?.notificado
@@ -366,33 +366,15 @@ export default async function handler(req, res) {
         });
       }
 
-      const cfgCorreos = obtenerCorreosFijosForm('int-ext');
-      let rawCorreo = '';
-      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
-        rawCorreo = cfgCorreos.correosTexto;
-      } else {
-        const candidatoEstado = String(
-          itemsInput[0]?.notificado && !normalizarEstadoGeneral(itemsInput[0]?.notificado)
-            ? itemsInput[0]?.notificado
-            : ''
-        ).trim();
-        const parsedEstado = parsearCorreos(candidatoEstado);
-        const inputCorreoRaw = String(
-          body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : cfgCorreos.correosTexto)
-        ).trim();
-
-        if (inputCorreoRaw) {
-          const parsedCorreo = parsearCorreos(inputCorreoRaw);
-          if (!parsedCorreo.esValido) {
-            return res.status(400).json({
-              success: false,
-              error:
-                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
-            });
-          }
-          rawCorreo = parsedCorreo.normalizado;
-        }
-      }
+      const candidatoEstado = String(
+        itemsInput[0]?.notificado && !normalizarEstadoGeneral(itemsInput[0]?.notificado)
+          ? itemsInput[0]?.notificado
+          : ''
+      ).trim();
+      const parsedEstado = parsearCorreos(candidatoEstado);
+      const inputCorreoManualRaw = String(
+        body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : '')
+      ).trim();
 
       for (const item of itemsInput) {
         if (
@@ -436,9 +418,12 @@ export default async function handler(req, res) {
       let supportsEmailNotification = false;
       let intExtSheetName = '';
 
+      let sheetDataActual = null;
+
       if (driveCfg.webhookUrl) {
         try {
           const sheetData = await callAppsScript(driveCfg.webhookUrl);
+          sheetDataActual = sheetData;
           if (sheetData?.supportsIntExt === true || Array.isArray(sheetData?.solicitudesIntExt)) {
             sheetsSupported = true;
             supportsEmailNotification = !!sheetData?.supportsEmailNotification;
@@ -455,6 +440,25 @@ export default async function handler(req, res) {
           }
         } catch (e) {
           console.warn('[solicitudes-int-ext] verificación Apps Script:', e?.message || e);
+        }
+      }
+
+      const cfgCorreos = await resolverCorreosFijosForm('int-ext', sheetDataActual);
+      let rawCorreo = '';
+      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
+        rawCorreo = cfgCorreos.correosTexto;
+      } else {
+        const inputCorreoRaw = inputCorreoManualRaw || cfgCorreos.correosTexto;
+        if (inputCorreoRaw) {
+          const parsedCorreo = parsearCorreos(inputCorreoRaw);
+          if (!parsedCorreo.esValido) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+            });
+          }
+          rawCorreo = parsedCorreo.normalizado;
         }
       }
 

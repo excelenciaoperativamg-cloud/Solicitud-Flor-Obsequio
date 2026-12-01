@@ -5,7 +5,7 @@ import {
   callAppsScript,
   verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
-import { obtenerCorreosFijosForm } from './correos-autorizados.js';
+import { resolverCorreosFijosForm } from './correos-autorizados.js';
 
 const SEDES_VALIDAS = new Set(['MG', 'HA', 'SC']);
 const PRODUCTOS_POR_SEDE = {
@@ -181,7 +181,7 @@ export default async function handler(req, res) {
       // Reintento de envío de correo
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const cfgCorreos = obtenerCorreosFijosForm('obsequio-visitantes');
+        const cfgCorreos = await resolverCorreosFijosForm('obsequio-visitantes');
         const candNotifItem =
           itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
             ? itemsRetry[0]?.notificado
@@ -336,33 +336,15 @@ export default async function handler(req, res) {
         });
       }
 
-      const cfgCorreos = obtenerCorreosFijosForm('obsequio-visitantes');
-      let rawCorreo = '';
-      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
-        rawCorreo = cfgCorreos.correosTexto;
-      } else {
-        const candidatoNotificado = String(
-          itemsInput[0]?.notificado && !normalizarEstadoGeneral(itemsInput[0]?.notificado)
-            ? itemsInput[0]?.notificado
-            : ''
-        ).trim();
-        const parsedEstado = parsearCorreos(candidatoNotificado);
-        const inputCorreoRaw = String(
-          body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : cfgCorreos.correosTexto)
-        ).trim();
-
-        if (inputCorreoRaw) {
-          const parsedCorreo = parsearCorreos(inputCorreoRaw);
-          if (!parsedCorreo.esValido) {
-            return res.status(400).json({
-              success: false,
-              error:
-                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
-            });
-          }
-          rawCorreo = parsedCorreo.normalizado;
-        }
-      }
+      const candidatoNotificado = String(
+        itemsInput[0]?.notificado && !normalizarEstadoGeneral(itemsInput[0]?.notificado)
+          ? itemsInput[0]?.notificado
+          : ''
+      ).trim();
+      const parsedEstado = parsearCorreos(candidatoNotificado);
+      const inputCorreoManualRaw = String(
+        body?.correoNotificacion || (parsedEstado.esValido ? parsedEstado.normalizado : '')
+      ).trim();
 
       for (const item of itemsInput) {
         const prodItem = String(item?.producto || '').trim();
@@ -412,9 +394,12 @@ export default async function handler(req, res) {
       let supportsEmailNotification = false;
       let sheetName = '';
 
+      let sheetDataActual = null;
+
       if (driveCfg.webhookUrl) {
         try {
           const sheetData = await callAppsScript(driveCfg.webhookUrl);
+          sheetDataActual = sheetData;
           if (
             sheetData?.supportsObsequioVisitantes === true ||
             Array.isArray(sheetData?.solicitudesObsequioVisitantes)
@@ -436,6 +421,25 @@ export default async function handler(req, res) {
           }
         } catch (e) {
           console.warn('[obsequio-visitantes] verificación Apps Script:', e?.message || e);
+        }
+      }
+
+      const cfgCorreos = await resolverCorreosFijosForm('obsequio-visitantes', sheetDataActual);
+      let rawCorreo = '';
+      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
+        rawCorreo = cfgCorreos.correosTexto;
+      } else {
+        const inputCorreoRaw = inputCorreoManualRaw || cfgCorreos.correosTexto;
+        if (inputCorreoRaw) {
+          const parsedCorreo = parsearCorreos(inputCorreoRaw);
+          if (!parsedCorreo.esValido) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+            });
+          }
+          rawCorreo = parsedCorreo.normalizado;
         }
       }
 

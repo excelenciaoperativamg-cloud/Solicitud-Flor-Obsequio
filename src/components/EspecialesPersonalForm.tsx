@@ -221,10 +221,14 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const [correoNotificadoManual, setCorreoNotificadoManual] = useState(
     () => correoNotificadoDefecto
   );
+  const editadoNotificadoManualRef = useRef(false);
 
   useEffect(() => {
-    if (!correosSonFijos && correoNotificadoDefecto) {
-      setCorreoNotificadoManual((prev) => (prev.trim() ? prev : correoNotificadoDefecto));
+    if (correosSonFijos) {
+      editadoNotificadoManualRef.current = false;
+      setCorreoNotificadoManual(correoNotificadoDefecto);
+    } else if (!editadoNotificadoManualRef.current && correoNotificadoDefecto) {
+      setCorreoNotificadoManual(correoNotificadoDefecto);
     }
   }, [correosSonFijos, correoNotificadoDefecto]);
 
@@ -732,6 +736,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(fechaMinimaEntrega);
     setCorreoConfirmacion('');
+    editadoNotificadoManualRef.current = false;
     setCorreoNotificadoManual(correoNotificadoDefecto);
     setErrores({});
   };
@@ -2108,6 +2113,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                     inputMode="email"
                     value={correoNotificadoManual}
                     onChange={(e) => {
+                      editadoNotificadoManualRef.current = true;
                       setCorreoNotificadoManual(e.target.value);
                       setErrores((prev) => {
                         const next = { ...prev };

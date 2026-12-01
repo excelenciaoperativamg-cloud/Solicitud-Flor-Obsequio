@@ -2857,6 +2857,22 @@ function guardarCorreosAutorizados(ss, correosObj, actualizadoPor) {
   return leerCorreosAutorizados(ss);
 }
 
+function resolverCorreoAutorizadoDestino_(ss, formKey, destinoParam) {
+  var fallback = String(destinoParam || "").trim();
+  try {
+    var mapa = leerCorreosAutorizados(ss);
+    var cfg = mapa && mapa[formKey] ? mapa[formKey] : null;
+    if (cfg && cfg.soloFijos && cfg.correos && cfg.correos.length > 0) {
+      return cfg.correos.join(", ");
+    }
+    if (fallback) return fallback;
+    if (cfg && cfg.correos && cfg.correos.length > 0) {
+      return cfg.correos.join(", ");
+    }
+  } catch (e) {}
+  return fallback;
+}
+
 function doPost(e) {
   try {
     var ss = getSpreadsheet();
@@ -2944,7 +2960,8 @@ function doPost(e) {
 
     if (data.action === "notificar_int_ext") {
       var itemsCorreo = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreo = data.correoDestino || data.correo || (itemsCorreo[0] ? (itemsCorreo[0].notificado || itemsCorreo[0].estado) : "");
+      var destinoParamIe = data.correoDestino || data.correo || (itemsCorreo[0] ? (itemsCorreo[0].notificado || itemsCorreo[0].estado) : "");
+      var destinoCorreo = resolverCorreoAutorizadoDestino_(ss, "int-ext", destinoParamIe);
       var resMail = enviarCorreoNotificacionIntExt(
         ss,
         destinoCorreo,
@@ -2967,7 +2984,8 @@ function doPost(e) {
 
     if (data.action === "notificar_ingresos_seleccion") {
       var itemsCorreoIs = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreoIs = data.correoDestino || data.correo || (itemsCorreoIs[0] ? (itemsCorreoIs[0].notificado || itemsCorreoIs[0].estado) : "");
+      var destinoParamIs = data.correoDestino || data.correo || (itemsCorreoIs[0] ? (itemsCorreoIs[0].notificado || itemsCorreoIs[0].estado) : "");
+      var destinoCorreoIs = resolverCorreoAutorizadoDestino_(ss, "ingresos-seleccion", destinoParamIs);
       var resMailIs = enviarCorreoNotificacionIngresosSeleccion(ss, destinoCorreoIs, itemsCorreoIs);
       return responder({
         status: "success",
@@ -2984,7 +3002,8 @@ function doPost(e) {
 
     if (data.action === "notificar_obsequio_visitantes") {
       var itemsCorreoOv = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreoOv = data.correoDestino || data.correo || (itemsCorreoOv[0] ? (itemsCorreoOv[0].notificado || itemsCorreoOv[0].estado) : "");
+      var destinoParamOv = data.correoDestino || data.correo || (itemsCorreoOv[0] ? (itemsCorreoOv[0].notificado || itemsCorreoOv[0].estado) : "");
+      var destinoCorreoOv = resolverCorreoAutorizadoDestino_(ss, "obsequio-visitantes", destinoParamOv);
       var resMailOv = enviarCorreoNotificacionObsequioVisitantes(ss, destinoCorreoOv, itemsCorreoOv);
       return responder({
         status: "success",
@@ -3001,7 +3020,11 @@ function doPost(e) {
 
     if (data.action === "notificar_especial_personal") {
       var itemsCorreoEp = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreoEp = data.correoDestino || data.correo || "angela.garcia@mg-consultores.com";
+      var destinoCorreoEp = resolverCorreoAutorizadoDestino_(
+        ss,
+        "especiales-personal",
+        data.correoDestino || data.correo || ""
+      ) || "angela.garcia@mg-consultores.com";
       var correoConfEp = data.correoConfirmacion || (itemsCorreoEp[0] ? itemsCorreoEp[0].correoConfirmacion : "");
       var resMailEp = enviarCorreoNotificacionEspecialPersonal(
         ss,
@@ -3027,7 +3050,8 @@ function doPost(e) {
 
     if (data.action === "notificar_solicitud_comunidad") {
       var itemsCorreoSc = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreoSc = data.correoDestino || data.correo || (itemsCorreoSc[0] ? (itemsCorreoSc[0].notificado || itemsCorreoSc[0].estado) : "");
+      var destinoParamSc = data.correoDestino || data.correo || (itemsCorreoSc[0] ? (itemsCorreoSc[0].notificado || itemsCorreoSc[0].estado) : "");
+      var destinoCorreoSc = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", destinoParamSc);
       var resMailSc = enviarCorreoNotificacionSolicitudComunidad(
         ss,
         destinoCorreoSc,
@@ -3093,6 +3117,7 @@ function doPost(e) {
 
     if (data.action === "registrar_especial_personal" || data.hoja === "Especiales Personal") {
       var sheetEp = buscarHojaPorNombre(ss, ["Especiales Personal"]) || ss.insertSheet("Especiales Personal");
+      data.notificado = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.notificado || "") || data.notificado;
       escribirEspecialPersonal(sheetEp, data);
       return responder({
         status: "success",
@@ -3122,7 +3147,9 @@ function doPost(e) {
     }
 
     if (data.action === "notificar_respuesta_especial_personal") {
-      var resMailResp = enviarCorreoRespuestaEstadoEspecialPersonal(ss, data.item || data, data.cc || "", data.replyTo || "");
+      var ccResueltoEp = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.cc || "");
+      var replyToResueltoEp = ccResueltoEp ? ccResueltoEp.split(",")[0].trim() : (data.replyTo || "");
+      var resMailResp = enviarCorreoRespuestaEstadoEspecialPersonal(ss, data.item || data, ccResueltoEp, replyToResueltoEp);
       return responder({
         status: "success",
         emailSent: !!resMailResp.emailSent,

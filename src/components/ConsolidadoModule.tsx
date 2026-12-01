@@ -769,6 +769,81 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         </div>
       </div>
 
+      {/* Banda consolidada de métricas y desglose (single-elevation con divisores 1px) */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-200">
+          <div className="p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Solicitudes Filtradas
+            </p>
+            <p className="text-2xl font-extrabold text-[#0a2958] font-mono tabular-nums mt-1">
+              {resumenGeneral.totalSolicitudes}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {filtroSemana === 'todas'
+                ? 'Todas las semanas'
+                : filtroSemana === 'sin'
+                ? 'Sin semana asignada'
+                : `Semana ${filtroSemana}`}
+            </p>
+          </div>
+
+          <div className="p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Total Ramos / Unidades
+            </p>
+            <p className="text-2xl font-extrabold text-[#E60000] font-mono tabular-nums mt-1">
+              {resumenGeneral.totalUnidades}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+              MG {resumenGeneral.porSede.MG} · HA {resumenGeneral.porSede.HA} · SC {resumenGeneral.porSede.SC}
+            </p>
+          </div>
+
+          <div className="p-4 col-span-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+              Desglose por Producto (Filtro Actual)
+            </p>
+            {resumenGeneral.listaProductos.length === 0 ? (
+              <p className="text-xs text-slate-400">Sin unidades registradas para este filtro.</p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 text-xs">
+                {resumenGeneral.listaProductos.map((item) => (
+                  <div
+                    key={item.producto}
+                    className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1"
+                  >
+                    <span className="font-semibold text-slate-700 truncate">{item.producto}</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0a2958] shrink-0">
+                      {item.unidades}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Resumen numérico por formulario */}
+        <div className="border-t border-slate-200 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+          {MODULOS_CONSOLIDADO.map((m) => {
+            const st = resumenPorModulo[m.key];
+            return (
+              <div
+                key={m.key}
+                className="px-4 py-2.5 text-left"
+              >
+                <p className="text-[11px] font-bold text-slate-600 truncate">{m.label}</p>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                  <span className="font-extrabold text-[#0a2958]">{st.solicitudes}</span> reg. ·{' '}
+                  <span className="font-extrabold text-slate-800">{st.unidades}</span> unid.
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Barra de filtros principales: Semana, Producto y Búsqueda */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -940,81 +1015,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               Limpiar filtros
             </button>
           )}
-        </div>
-      </div>
-
-      {/* Banda consolidada de métricas y desglose (single-elevation con divisores 1px) */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-200">
-          <div className="p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Solicitudes Filtradas
-            </p>
-            <p className="text-2xl font-extrabold text-[#0a2958] font-mono tabular-nums mt-1">
-              {resumenGeneral.totalSolicitudes}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {filtroSemana === 'todas'
-                ? 'Todas las semanas'
-                : filtroSemana === 'sin'
-                ? 'Sin semana asignada'
-                : `Semana ${filtroSemana}`}
-            </p>
-          </div>
-
-          <div className="p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Total Ramos / Unidades
-            </p>
-            <p className="text-2xl font-extrabold text-[#E60000] font-mono tabular-nums mt-1">
-              {resumenGeneral.totalUnidades}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
-              MG {resumenGeneral.porSede.MG} · HA {resumenGeneral.porSede.HA} · SC {resumenGeneral.porSede.SC}
-            </p>
-          </div>
-
-          <div className="p-4 col-span-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Desglose por Producto (Filtro Actual)
-            </p>
-            {resumenGeneral.listaProductos.length === 0 ? (
-              <p className="text-xs text-slate-400">Sin unidades registradas para este filtro.</p>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 text-xs">
-                {resumenGeneral.listaProductos.map((item) => (
-                  <div
-                    key={item.producto}
-                    className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1"
-                  >
-                    <span className="font-semibold text-slate-700 truncate">{item.producto}</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0a2958] shrink-0">
-                      {item.unidades}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Resumen numérico por formulario */}
-        <div className="border-t border-slate-200 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-          {MODULOS_CONSOLIDADO.map((m) => {
-            const st = resumenPorModulo[m.key];
-            return (
-              <div
-                key={m.key}
-                className="px-4 py-2.5 text-left"
-              >
-                <p className="text-[11px] font-bold text-slate-600 truncate">{m.label}</p>
-                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                  <span className="font-extrabold text-[#0a2958]">{st.solicitudes}</span> reg. ·{' '}
-                  <span className="font-extrabold text-slate-800">{st.unidades}</span> unid.
-                </p>
-              </div>
-            );
-          })}
         </div>
       </div>
 

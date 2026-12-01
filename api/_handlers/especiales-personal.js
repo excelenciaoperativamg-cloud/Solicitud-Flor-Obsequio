@@ -7,7 +7,7 @@ import {
   callAppsScript,
   verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
-import { obtenerCorreosFijosForm } from './correos-autorizados.js';
+import { obtenerCorreosFijosForm, resolverCorreosFijosForm } from './correos-autorizados.js';
 
 const CORREO_NOTIFICADO_FIJO_EP = 'angela.garcia@mg-consultores.com';
 const ESTADO_INICIAL_EP = 'Pendiente Aprobación';
@@ -203,7 +203,7 @@ export default async function handler(req, res) {
         const correoConfRetry = String(
           itemsRetry[0]?.correoConfirmacion || body?.correoConfirmacion || ''
         ).trim();
-        const cfgCorreosEp = obtenerCorreosFijosForm('especiales-personal');
+        const cfgCorreosEp = await resolverCorreosFijosForm('especiales-personal');
         let destinoRetry = cfgCorreosEp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
         if (!cfgCorreosEp.soloFijos) {
           const candRetry = String(
@@ -384,7 +384,7 @@ export default async function handler(req, res) {
             });
           }
 
-          const cfgCorreosResp = obtenerCorreosFijosForm('especiales-personal');
+          const cfgCorreosResp = await resolverCorreosFijosForm('especiales-personal', sheetData);
           const correoCcResp = cfgCorreosResp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_respuesta_especial_personal',
@@ -455,21 +455,9 @@ export default async function handler(req, res) {
         });
       }
 
-      const cfgCorreosEp = obtenerCorreosFijosForm('especiales-personal');
-      let rawCorreo = cfgCorreosEp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
-      if (!cfgCorreosEp.soloFijos) {
-        const candNotif = String(itemsInput[0]?.notificado || body?.correoNotificacionManual || '').trim();
-        if (candNotif) {
-          const parsedNotif = parsearCorreos(candNotif);
-          if (!parsedNotif.esValido) {
-            return res.status(400).json({
-              success: false,
-              error: 'Uno o más correos electrónicos de notificación no tienen un formato válido.',
-            });
-          }
-          rawCorreo = parsedNotif.normalizado;
-        }
-      }
+      const candNotifManual = String(
+        itemsInput[0]?.notificado || body?.correoNotificacionManual || ''
+      ).trim();
 
       const MAX_COLORES_POR_PRODUCTO_EP = 2;
 
@@ -553,9 +541,12 @@ export default async function handler(req, res) {
       let supportsEmailNotification = false;
       let sheetName = '';
 
+      let sheetDataActual = null;
+
       if (driveCfg.webhookUrl) {
         try {
           const sheetData = await callAppsScript(driveCfg.webhookUrl);
+          sheetDataActual = sheetData;
           if (
             sheetData?.supportsEspecialesPersonal === true ||
             Array.isArray(sheetData?.solicitudesEspecialesPersonal)
@@ -578,6 +569,19 @@ export default async function handler(req, res) {
         } catch (e) {
           console.warn('[especiales-personal] verificación Apps Script:', e?.message || e);
         }
+      }
+
+      const cfgCorreosEp = await resolverCorreosFijosForm('especiales-personal', sheetDataActual);
+      let rawCorreo = cfgCorreosEp.correosTexto || CORREO_NOTIFICADO_FIJO_EP;
+      if (!cfgCorreosEp.soloFijos && candNotifManual) {
+        const parsedNotif = parsearCorreos(candNotifManual);
+        if (!parsedNotif.esValido) {
+          return res.status(400).json({
+            success: false,
+            error: 'Uno o más correos electrónicos de notificación no tienen un formato válido.',
+          });
+        }
+        rawCorreo = parsedNotif.normalizado;
       }
 
       const targetSheetOk =

@@ -425,6 +425,33 @@ export default function App() {
     };
   }, [sesion, activeTab]);
 
+  // Refrescar Correos Autorizados desde Google Sheets al cambiar a cualquier formulario o a su panel
+  useEffect(() => {
+    if (!sesion) return;
+    const tabsConCorreos = new Set([
+      'int-ext',
+      'especiales-personal',
+      'solicitud-comunidad',
+      'ingresos-seleccion',
+      'obsequio-visitantes',
+      'correos-autorizados',
+    ]);
+    if (!tabsConCorreos.has(activeTab)) return;
+    let cancelado = false;
+    fetchCorreosAutorizadosApi()
+      .then((correosRes) => {
+        if (!cancelado && correosRes?.correosAutorizados) {
+          setCorreosAutorizados(correosRes.correosAutorizados);
+          setCorreosSheetsSupported(!!correosRes.sheetsSupported);
+          setCorreosNeedsAppsScriptUpdate(!!correosRes.needsAppsScriptUpdate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, activeTab]);
+
   // Escuchar estado de auth Google si el administrador se autenticó
   useEffect(() => {
     const unsubscribe = initAuth(

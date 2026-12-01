@@ -117,14 +117,46 @@ export function mergeCorreosAutorizadosConDefaults(rawMap) {
   return out;
 }
 
-export function obtenerCorreosFijosForm(formKey) {
-  const mapa = mergeCorreosAutorizadosConDefaults(getCorreosAutorizadosStorage());
+export function obtenerCorreosFijosFormDesdeMapa(formKey, rawMap) {
+  const mapa = mergeCorreosAutorizadosConDefaults(rawMap);
   const cfg = mapa[formKey] || { correos: [], soloFijos: true };
   return {
     correos: cfg.correos || [],
     soloFijos: Boolean(cfg.soloFijos),
     correosTexto: (cfg.correos || []).join(', '),
   };
+}
+
+export function obtenerCorreosFijosForm(formKey) {
+  return obtenerCorreosFijosFormDesdeMapa(formKey, getCorreosAutorizadosStorage());
+}
+
+export async function resolverCorreosFijosForm(formKey, sheetDataOpcional = null) {
+  let data = sheetDataOpcional;
+  if (!data) {
+    const driveCfg = getDriveConfigStorage();
+    if (driveCfg?.webhookUrl) {
+      try {
+        data = await callAppsScript(driveCfg.webhookUrl);
+      } catch (e) {
+        console.warn(`[correos-autorizados] aviso leyendo desde Sheets para ${formKey}:`, e?.message || e);
+      }
+    }
+  }
+
+  if (
+    data &&
+    data.correosAutorizados &&
+    typeof data.correosAutorizados === 'object' &&
+    Object.keys(data.correosAutorizados).length > 0 &&
+    data.supportsCorreosAutorizados !== false
+  ) {
+    const mapaActualizado = mergeCorreosAutorizadosConDefaults(data.correosAutorizados);
+    saveCorreosAutorizadosStorage(mapaActualizado);
+    return obtenerCorreosFijosFormDesdeMapa(formKey, mapaActualizado);
+  }
+
+  return obtenerCorreosFijosForm(formKey);
 }
 
 export default async function handler(req, res) {
