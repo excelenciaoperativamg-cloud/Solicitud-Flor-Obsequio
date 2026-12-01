@@ -327,7 +327,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
-        fotoCarta: r.fotoCarta || '',
+        fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
     }

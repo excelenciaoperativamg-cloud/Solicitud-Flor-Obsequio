@@ -380,11 +380,11 @@ export default async function handler(req, res) {
           });
         }
         const fechaBase = /^\d{4}-\d{2}-\d{2}$/.test(fechaSolItem) ? fechaSolItem : getTodayStr();
-        const fechaMax = addDaysToDateStr(fechaBase, 1);
-        if (fechaEntItem < fechaBase || fechaEntItem > fechaMax) {
+        const fechaMin = addDaysToDateStr(fechaBase, 1);
+        if (fechaEntItem < fechaMin) {
           return res.status(400).json({
             success: false,
-            error: `La Fecha Entrega debe ser máximo con un día de anticipación (entre ${fechaBase} y ${fechaMax}).`,
+            error: `La Fecha Entrega debe solicitarse mínimo con un día de anticipación (a partir del ${fechaMin}).`,
           });
         }
       }

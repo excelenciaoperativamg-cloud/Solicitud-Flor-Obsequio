@@ -165,7 +165,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
-  const fechaMaximaEntrega = useMemo(
+  const fechaMinimaEntrega = useMemo(
     () => addDaysToDateString(fechaSolicitud, 1),
     [fechaSolicitud]
   );
@@ -188,7 +188,9 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   const [nuevaEmpresaInput, setNuevaEmpresaInput] = useState('');
   const [productosCantidades, setProductosCantidades] = useState<Record<string, string>>({});
 
-  const [fechaEntrega, setFechaEntrega] = useState(getTodayString());
+  const [fechaEntrega, setFechaEntrega] = useState(() =>
+    addDaysToDateString(getTodayString(), 1)
+  );
   const [horaEntrega, setHoraEntrega] = useState('');
   const [observacion, setObservacion] = useState('');
   const [correoNotificacion, setCorreoNotificacion] = useState('');
@@ -356,10 +358,10 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
 
     if (!fechaEntrega) {
       errs.fechaEntrega = 'Seleccione la fecha de entrega.';
-    } else if (fechaEntrega < fechaSolicitud || fechaEntrega > fechaMaximaEntrega) {
-      errs.fechaEntrega = `Máximo con un día de anticipación. Fecha habilitada hasta el ${formatShortDate(
-        fechaMaximaEntrega
-      )}.`;
+    } else if (fechaEntrega < fechaMinimaEntrega) {
+      errs.fechaEntrega = `La entrega debe solicitarse mínimo con un día de anticipación (a partir del ${formatShortDate(
+        fechaMinimaEntrega
+      )}).`;
     }
 
     if (!horaEntrega) {
@@ -388,7 +390,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     setMostrandoInputEmpresa(false);
     setNuevaEmpresaInput('');
     setProductosCantidades({});
-    setFechaEntrega(getTodayString());
+    setFechaEntrega(fechaMinimaEntrega);
     setHoraEntrega('');
     setObservacion('');
     setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
@@ -1225,8 +1227,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 </label>
                 <input
                   type="date"
-                  min={fechaSolicitud}
-                  max={fechaMaximaEntrega}
+                  min={fechaMinimaEntrega}
                   value={fechaEntrega}
                   onChange={(e) => {
                     setFechaEntrega(e.target.value);
@@ -1239,7 +1240,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                   }`}
                 />
                 <p className="text-[11px] text-[#0a2958] font-medium mt-1">
-                  Máximo con un día de anticipación.
+                  Mínimo con un día de anticipación.
                 </p>
                 {errores.fechaEntrega && (
                   <p className="text-[11px] text-[#E60000] font-semibold mt-1">

@@ -405,7 +405,6 @@ function leerSolicitudesIntExt(ss) {
       horaEntrega: String(horaEntrega || ""),
       observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"]) || ""),
       correoConfirmacion: String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACIÓN", "CORREO CONFIRMACION", "CONFIRMACIÓN", "CONFIRMACION", "CORREO"]) || ""),
-      fotoCarta: String(cel(["FOTO CARTA", "CARTA", "FOTO"]) || ""),
       notificado: notificadoVal,
       estado: estadoVal,
       creadoEn: new Date().getTime()
@@ -736,7 +735,7 @@ function parsearCorreosDestino(raw) {
 /**
  * Envía un correo corporativo HTML con toda la información de la solicitud Especiales Empresa.
  */
-function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre) {
+function enviarCorreoNotificacionIntExt(ss, correoDestino, items) {
   var parsedCorreos = parsearCorreosDestino(correoDestino);
   if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
     return {
@@ -798,14 +797,6 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
     tieneLogo = true;
   } catch (logoErr) {
     tieneLogo = false;
-  }
-
-  var attachmentsList = [];
-  if (fotoBase64) {
-    try {
-      var fotoBytes = Utilities.base64Decode(fotoBase64);
-      attachmentsList.push(Utilities.newBlob(fotoBytes, fotoMime || "image/jpeg", fotoNombre || ("Carta_" + ids[0] + ".jpg")));
-    } catch (attErr) {}
   }
 
   var logoHeaderHtml = tieneLogo
@@ -971,9 +962,6 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, fotoBase64, fo
     };
     if (tieneLogo) {
       mailPayload.inlineImages = inlineImagesObj;
-    }
-    if (attachmentsList.length > 0) {
-      mailPayload.attachments = attachmentsList;
     }
     MailApp.sendEmail(mailPayload);
     var quotaRemaining = null;
@@ -2091,19 +2079,40 @@ function asegurarColumnaEstadoAntesDeNotificado_(sheet, headers) {
 
 /**
  * Escribe una fila en la hoja Especiales Empresa:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Correo de confirmación | Foto Carta | Estado | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Correo de confirmación | Estado | Notificado
  */
 function escribirSolicitudIntExt(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Correo de confirmación", "Foto Carta", "Estado", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Correo de confirmación", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
   } else {
+    for (var hDel = headers.length - 1; hDel >= 0; hDel--) {
+      var hDelNorm = String(headers[hDel] || "").toUpperCase().replace(/\s+/g, " ").trim();
+      if (hDelNorm === "FOTO CARTA" || hDelNorm === "CARTA" || hDelNorm === "FOTO") {
+        var lastRowSheet = sheet.getLastRow();
+        var tieneDatosCarta = false;
+        if (lastRowSheet > 1) {
+          var colVals = sheet.getRange(2, hDel + 1, lastRowSheet - 1, 1).getValues();
+          for (var rCheck = 0; rCheck < colVals.length; rCheck++) {
+            if (String(colVals[rCheck][0] || "").trim() !== "") {
+              tieneDatosCarta = true;
+              break;
+            }
+          }
+        }
+        if (!tieneDatosCarta) {
+          sheet.deleteColumn(hDel + 1);
+          headers.splice(hDel, 1);
+        }
+      }
+    }
+
     var tieneColSede = false;
     var idxNombreCol = -1;
     for (var hs = 0; hs < headers.length; hs++) {
@@ -2128,23 +2137,6 @@ function escribirSolicitudIntExt(sheet, data) {
           .setFontColor("#ffffff");
         headers.push("Sede");
       }
-    }
-
-    var tieneColCarta = false;
-    for (var hc = 0; hc < headers.length; hc++) {
-      var hCheck = String(headers[hc] || "").toUpperCase();
-      if (hCheck.indexOf("CARTA") !== -1 || hCheck.indexOf("FOTO") !== -1) {
-        tieneColCarta = true;
-        break;
-      }
-    }
-    if (!tieneColCarta) {
-      sheet.getRange(1, headers.length + 1)
-        .setValue("Foto Carta")
-        .setFontWeight("bold")
-        .setBackground("#0a2958")
-        .setFontColor("#ffffff");
-      headers.push("Foto Carta");
     }
 
     var tieneColCorreoConf = false;
@@ -2203,7 +2195,6 @@ function escribirSolicitudIntExt(sheet, data) {
     if (h.indexOf("SEMANA") !== -1) return data.semana || "";
     if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
     if (h.indexOf("CORREO") !== -1 || h.indexOf("CONFIRMACI") !== -1) return data.correoConfirmacion || "";
-    if (h.indexOf("CARTA") !== -1 || h.indexOf("FOTO") !== -1) return data.fotoCarta || "";
     if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
     if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
     return "";
@@ -2934,10 +2925,7 @@ function doPost(e) {
       var resMail = enviarCorreoNotificacionIntExt(
         ss,
         destinoCorreo,
-        itemsCorreo,
-        data.fotoCartaBase64 || "",
-        data.fotoCartaMime || "image/jpeg",
-        data.fotoCartaNombre || ""
+        itemsCorreo
       );
       return responder({
         status: "success",
