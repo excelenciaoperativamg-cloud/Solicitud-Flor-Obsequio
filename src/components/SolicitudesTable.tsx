@@ -466,7 +466,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
         </div>
       </div>
 
-      {/* Tabla con encabezados solicitados: Id, Fecha, Semana, Código, Nombre, Producto, Sede, Motivo, Fecha Entrega */}
+      {/* Tabla con encabezados solicitados: Id, Fecha, Semana, Código, Nombre, Producto, Motivo, Fecha Entrega */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="w-full max-h-[520px] overflow-y-auto overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -478,7 +478,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                 <th className="py-3 px-4">Código</th>
                 <th className="py-3 px-4">Nombre</th>
                 <th className="py-3 px-4">Producto</th>
-                <th className="py-3 px-4">Sede</th>
                 <th className="py-3 px-4">Motivo</th>
                 <th className="py-3 px-4">Fecha Entrega</th>
               </tr>
@@ -486,7 +485,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     No se encontraron solicitudes con los filtros aplicados.
                   </td>
                 </tr>
@@ -518,9 +517,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                       >
                         {s.producto}
                       </span>
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap font-bold text-[#0a2958]">
-                      {s.sede}
                     </td>
                     <td className="py-3 px-4 text-slate-600 max-w-[170px] truncate" title={s.motivo}>
                       {s.motivo}

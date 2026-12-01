@@ -2376,7 +2376,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <th className="py-2.5 px-3">Fecha Solicitud</th>
                 <th className="py-2.5 px-3">Cédula</th>
                 <th className="py-2.5 px-3">Nombre</th>
-                <th className="py-2.5 px-3">Sede</th>
                 <th className="py-2.5 px-3">Producto</th>
                 <th className="py-2.5 px-3">Color</th>
                 <th className="py-2.5 px-3 text-right">Cantidad</th>
@@ -2392,7 +2391,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={14} className="py-8 text-center text-slate-400">
                     {solicitudesVisiblesUsuario.length === 0
                       ? 'No hay registros en Especiales Personal todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -2412,7 +2411,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                         {s.cedula}
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-slate-800">{s.nombre}</td>
-                      <td className="py-2.5 px-3 font-bold whitespace-nowrap">{s.sede}</td>
                       <td className="py-2.5 px-3 font-semibold">{s.producto}</td>
                       <td
                         className="py-2.5 px-3 font-semibold text-[#0a2958] min-w-[120px] max-w-[220px]"

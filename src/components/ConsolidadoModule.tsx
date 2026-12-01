@@ -259,6 +259,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
 
   const [filtroSemana, setFiltroSemana] = useState<string>('todas');
   const [productosSeleccionados, setProductosSeleccionados] = useState<string[]>([]);
+  const [filtroEstado, setFiltroEstado] = useState<string>('todos');
   const [busqueda, setBusqueda] = useState('');
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const [actualizando, setActualizando] = useState(false);
@@ -543,7 +544,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     return mapa;
   }, [registrosPorSemana]);
 
-  // Registros filtrados por Semana + Producto + Búsqueda (antes del tab de formulario)
+  // Registros filtrados por Semana + Producto + Estado + Búsqueda (antes del tab de formulario)
   const registrosSemanaProductoBusqueda = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return registrosPorSemana.filter((r) => {
@@ -551,6 +552,9 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productosSeleccionados.length > 0 &&
         !productosSeleccionados.includes(r.productoNorm)
       ) {
+        return false;
+      }
+      if (filtroEstado !== 'todos' && r.estado !== filtroEstado) {
         return false;
       }
       if (q) {
@@ -570,7 +574,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       }
       return true;
     });
-  }, [registrosPorSemana, productosSeleccionados, busqueda]);
+  }, [registrosPorSemana, productosSeleccionados, filtroEstado, busqueda]);
 
   // Registros finales mostrados (Todos)
   const registrosFiltrados = registrosSemanaProductoBusqueda;
@@ -652,11 +656,13 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
   const hayFiltrosActivos =
     filtroSemana !== 'todas' ||
     productosSeleccionados.length > 0 ||
+    filtroEstado !== 'todos' ||
     busqueda.trim().length > 0;
 
   const limpiarFiltros = () => {
     setFiltroSemana('todas');
     setProductosSeleccionados([]);
+    setFiltroEstado('todos');
     setBusqueda('');
   };
 
@@ -1090,11 +1096,11 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         </div>
       </div>
 
-      {/* Barra de filtros principales: Semana, Producto y Búsqueda */}
+      {/* Barra de filtros principales: Semana, Producto, Estado y Búsqueda */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           {/* Filtro 1: Semana */}
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <label
               htmlFor="consolidado-filtro-semana"
               className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
@@ -1123,7 +1129,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           </div>
 
           {/* Filtro 2: Producto (multi-selección) */}
-          <div className="md:col-span-4 relative" ref={dropdownProductoRef}>
+          <div className="md:col-span-3 relative" ref={dropdownProductoRef}>
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
               Producto
             </span>
@@ -1205,8 +1211,34 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
             )}
           </div>
 
+          {/* Filtro 3: Estado */}
+          <div className="md:col-span-3">
+            <label
+              htmlFor="consolidado-filtro-estado"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
+            >
+              Estado
+            </label>
+            <div className="relative">
+              <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                id="consolidado-filtro-estado"
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+                className="w-full pl-8 pr-8 py-2 text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0a2958]/20 focus:border-[#0a2958] cursor-pointer"
+              >
+                <option value="todos">Todos los estados</option>
+                {ESTADOS_SOLICITUD_GENERAL.map((est) => (
+                  <option key={est} value={est}>
+                    {est}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Búsqueda rápida */}
-          <div className="md:col-span-5">
+          <div className="md:col-span-4">
             <label
               htmlFor="consolidado-busqueda"
               className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
@@ -1315,7 +1347,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {registrosConsolidados.length === 0
                   ? 'Aún no se han registrado solicitudes en Especiales Personal, Especiales Empresa, Ingresos Personal, Obsequio Visitantes o Solicitud Comunidad.'
-                  : 'Ninguna solicitud coincide con la combinación actual de Semana, Producto o búsqueda.'}
+                  : 'Ninguna solicitud coincide con la combinación actual de Semana, Producto, Estado o búsqueda.'}
               </p>
             </div>
             {hayFiltrosActivos && (
@@ -1336,7 +1368,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Formulario</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">ID / Semana</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Solicitante / Detalle</th>
-                  <th className="py-2.5 px-3.5 whitespace-nowrap">Sede</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Producto</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant.</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Entrega</th>
@@ -1374,10 +1405,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                         <span className="font-mono tabular-nums">{item.codigoOCedula}</span>
                         {item.detalle ? ` · ${item.detalle}` : ''}
                       </div>
-                    </td>
-
-                    <td className="py-2.5 px-3.5 whitespace-nowrap font-bold text-slate-700">
-                      {item.sede}
                     </td>
 
                     <td className="py-2.5 px-3.5 whitespace-nowrap">

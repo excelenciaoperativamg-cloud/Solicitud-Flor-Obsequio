@@ -1773,9 +1773,9 @@ export default function App() {
         </main>
 
         <footer className="bg-white border-t border-slate-200 py-3.5 px-4 sm:px-6 text-xs text-slate-500">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-[#0a2958]">MG Consultores S.A.S.</span>
+          <div className="flex items-center justify-center text-center">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="font-bold text-[#0a2958]">© 2026 MG Excelencia Operativa.</span>
               <span>•</span>
               <span>Sistema de Flor de Obsequio (Sedes MG, HA, SC)</span>
             </div>

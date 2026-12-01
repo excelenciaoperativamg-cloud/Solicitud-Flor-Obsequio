@@ -2085,7 +2085,6 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                 <th className="py-2.5 px-3">Usuario</th>
                 <th className="py-2.5 px-3">Entidad</th>
                 <th className="py-2.5 px-3">Motivo</th>
-                <th className="py-2.5 px-3">Sede</th>
                 <th className="py-2.5 px-3">Producto</th>
                 <th className="py-2.5 px-3 text-right">Cantidad</th>
                 <th className="py-2.5 px-3">Semana</th>
@@ -2100,7 +2099,7 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={14} className="py-8 text-center text-slate-400">
                     {solicitudesComunidad.length === 0
                       ? 'No hay registros en Solicitud Comunidad todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -2124,7 +2123,6 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                       <td className="py-2.5 px-3 font-medium text-slate-700">{s.usuario}</td>
                       <td className="py-2.5 px-3 font-bold text-[#0a2958]">{s.entidad}</td>
                       <td className="py-2.5 px-3">{s.motivo}</td>
-                      <td className="py-2.5 px-3 font-bold whitespace-nowrap">{s.sede}</td>
                       <td className="py-2.5 px-3 font-semibold">{s.producto}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0a2958]">
                         {s.cantidad}

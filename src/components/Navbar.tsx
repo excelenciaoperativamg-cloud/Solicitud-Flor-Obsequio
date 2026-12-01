@@ -92,7 +92,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="h-1.5 w-full bg-[#0a2958] flex">
           <div className="w-1/3 bg-[#E60000]"></div>
         </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-center gap-4">
           <div className="flex items-center bg-white p-1 rounded-xl shadow-xs border border-slate-200">
             <img
               src="/assets/aistudio/logo_639f00ab.png"
@@ -103,15 +103,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
             />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold text-[#0a2958] tracking-tight">
-                Flor de Obsequio
-              </h1>
-              <span className="text-xs font-bold text-[#E60000]">
-                · Poscosecha
-              </span>
-            </div>
+          <div className="text-center sm:text-left">
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#0a2958] tracking-tight">
+              Flor de Obsequio
+            </h1>
             <p className="text-xs text-slate-500 font-medium">
               Gestión de solicitudes y cupos semanales
             </p>

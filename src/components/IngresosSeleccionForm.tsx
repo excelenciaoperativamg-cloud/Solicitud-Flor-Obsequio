@@ -1283,7 +1283,6 @@ export const IngresosSeleccionForm: React.FC<IngresosSeleccionFormProps> = ({
                 <th className="py-3 px-3.5 whitespace-nowrap">Fecha Sol.</th>
                 <th className="py-3 px-3.5 whitespace-nowrap">Código</th>
                 <th className="py-3 px-3.5">Nombre</th>
-                <th className="py-3 px-3.5">Sede</th>
                 <th className="py-3 px-3.5">Producto</th>
                 <th className="py-3 px-3.5 text-right">Cant.</th>
                 <th className="py-3 px-3.5">Motivo</th>
@@ -1298,7 +1297,7 @@ export const IngresosSeleccionForm: React.FC<IngresosSeleccionFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={13} className="py-10 text-center text-slate-400 text-xs">
                     No hay registros en Ingresos Personal que coincidan con los filtros.
                   </td>
                 </tr>
@@ -1319,9 +1318,6 @@ export const IngresosSeleccionForm: React.FC<IngresosSeleccionFormProps> = ({
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-800 max-w-[180px] truncate" title={s.nombre}>
                         {s.nombre}
-                      </td>
-                      <td className="py-2.5 px-3.5 font-bold text-[#0a2958] whitespace-nowrap">
-                        {s.sede}
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                         {s.producto}

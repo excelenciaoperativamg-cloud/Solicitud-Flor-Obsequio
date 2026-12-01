@@ -765,7 +765,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                         <tr>
                           <th className="py-1.5 px-2.5">Id</th>
                           <th className="py-1.5 px-2.5">Producto</th>
-                          <th className="py-1.5 px-2.5">Sede</th>
                           <th className="py-1.5 px-2.5 text-right">Cantidad</th>
                         </tr>
                       </thead>
@@ -778,9 +777,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                             <td className="py-1.5 px-2.5 font-semibold text-slate-800">
                               {item.producto}
                             </td>
-                            <td className="py-1.5 px-2.5 font-bold text-[#0a2958]">
-                              {item.sede}
-                            </td>
                             <td className="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold text-[#0a2958]">
                               {item.cantidad}
                             </td>
@@ -789,7 +785,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                       </tbody>
                       <tfoot className="bg-slate-50 border-t border-slate-200 font-extrabold text-[#0a2958]">
                         <tr>
-                          <td colSpan={3} className="py-1.5 px-2.5">
+                          <td colSpan={2} className="py-1.5 px-2.5">
                             Total ramos ({solicitudesExitosas.length} registros)
                           </td>
                           <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
@@ -1542,7 +1538,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <th className="py-3 px-3.5">Nombre</th>
                 <th className="py-3 px-3.5">Nombre Visitante</th>
                 <th className="py-3 px-3.5">Empresa</th>
-                <th className="py-3 px-3.5">Sede</th>
                 <th className="py-3 px-3.5">Producto</th>
                 <th className="py-3 px-3.5 text-right">Cant.</th>
                 <th className="py-3 px-3.5">Motivo</th>
@@ -1557,7 +1552,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className="py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={15} className="py-10 text-center text-slate-400 text-xs">
                     No hay registros en Obsequio Visitantes que coincidan con los filtros.
                   </td>
                 </tr>
@@ -1584,9 +1579,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-700 max-w-[140px] truncate" title={s.empresa || ''}>
                         {s.empresa || '—'}
-                      </td>
-                      <td className="py-2.5 px-3.5 font-bold text-[#0a2958] whitespace-nowrap">
-                        {s.sede}
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                         {s.producto}

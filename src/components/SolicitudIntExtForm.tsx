@@ -1550,7 +1550,6 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <th className="py-2.5 px-3">Fecha Solicitud</th>
                 <th className="py-2.5 px-3">Código</th>
                 <th className="py-2.5 px-3">Nombre</th>
-                <th className="py-2.5 px-3">Sede</th>
                 <th className="py-2.5 px-3">Producto</th>
                 <th className="py-2.5 px-3 text-right">Cantidad</th>
                 <th className="py-2.5 px-3">Motivo</th>
@@ -1567,7 +1566,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className="py-8 text-center text-slate-400">
+                  <td colSpan={15} className="py-8 text-center text-slate-400">
                     {solicitudesIntExt.length === 0
                       ? 'No hay registros en Especiales Empresa todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
@@ -1577,14 +1576,12 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 solicitudesFiltradas.map((s, idx) => {
                   const estadoMostrar = obtenerEstadoRealIntExt(s);
                   const notificadoMostrar = obtenerNotificadoRealIntExt(s);
-                  const sedeMostrar = s.sede || inferirSedePorProducto(s.producto) || '—';
                   return (
                     <tr key={`${s.id}-${s.codigo}-${idx}`} className="hover:bg-slate-50/80">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#0a2958] whitespace-nowrap">{s.id}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{s.fechaSolicitud}</td>
                       <td className="py-2.5 px-3 font-mono">{s.codigo}</td>
                       <td className="py-2.5 px-3 font-semibold text-slate-800">{s.nombre}</td>
-                      <td className="py-2.5 px-3 font-bold text-[#0a2958] whitespace-nowrap">{sedeMostrar}</td>
                       <td className="py-2.5 px-3 font-semibold">{s.producto}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0a2958]">{s.cantidad}</td>
                       <td className="py-2.5 px-3">{s.motivo}</td>
