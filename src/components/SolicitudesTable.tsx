@@ -2,10 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Search,
   Download,
-  CheckCircle2,
   RefreshCw,
-  AlertCircle,
-  Eye,
   Calendar,
   ChevronDown,
   Check,
@@ -13,7 +10,6 @@ import {
 import * as XLSX from 'xlsx';
 import { SolicitudFlor, Sede } from '../types';
 import {
-  formatDateSpanish,
   formatShortDate,
   getUpcomingFridays,
   getWeekLabel,
@@ -72,7 +68,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
   const [productosSeleccionados, setProductosSeleccionados] = useState<CategoriaProducto[]>([]);
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const [filtroSemana, setFiltroSemana] = useState<string>('todas');
-  const [solicitudSeleccionada, setSolicitudSeleccionada] = useState<SolicitudFlor | null>(null);
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -159,7 +154,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
         item.codigo.toLowerCase().includes(q) ||
         item.nombre.toLowerCase().includes(q) ||
         item.producto.toLowerCase().includes(q) ||
-        (item.remitente || '').toLowerCase().includes(q) ||
         item.motivo.toLowerCase().includes(q) ||
         (item.semana && item.semana.toLowerCase().includes(q));
 
@@ -194,7 +188,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       'Sede',
       'Motivo',
       'Fecha Entrega',
-      'Remitente',
       'Estado',
     ];
     const rows = solicitudesFiltradas.map((s) => [
@@ -207,7 +200,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       s.sede,
       s.motivo,
       s.fechaEntrega,
-      s.remitente || '',
       s.estado,
     ]);
 
@@ -222,7 +214,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       { wch: 12 }, // Sede
       { wch: 28 }, // Motivo
       { wch: 14 }, // Fecha Entrega
-      { wch: 26 }, // Remitente
       { wch: 14 }, // Estado
     ];
 
@@ -233,112 +224,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 space-y-6">
-      {/* Modal de Detalle */}
-      {solicitudSeleccionada && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
-            <div className="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
-              <span className="font-mono font-bold text-[#0a2958] text-sm">
-                Radicado: {solicitudSeleccionada.id}
-              </span>
-              <button
-                onClick={() => setSolicitudSeleccionada(null)}
-                className="text-slate-400 hover:text-slate-700 text-lg leading-none cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-700">
-              <div className="p-3 bg-[#0a2958]/5 rounded-xl border border-[#0a2958]/20">
-                <span className="text-[11px] text-[#0a2958] font-bold block uppercase">
-                  Producto Solicitado
-                </span>
-                <span className="text-sm font-extrabold text-[#0a2958]">
-                  {solicitudSeleccionada.producto}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Código Trabajador
-                  </span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {solicitudSeleccionada.codigo}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Nombre Completo
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {solicitudSeleccionada.nombre}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Semana
-                  </span>
-                  <span className="font-bold text-[#E60000]">
-                    {solicitudSeleccionada.semana}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Sede (Maestro)
-                  </span>
-                  <span className="font-bold text-[#0a2958]">
-                    {solicitudSeleccionada.sede}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Fecha Solicitud
-                  </span>
-                  <span className="text-slate-800">{formatShortDate(solicitudSeleccionada.fecha)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Fecha Entrega (Viernes)
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {formatDateSpanish(solicitudSeleccionada.fechaEntrega)}
-                  </span>
-                </div>
-                {solicitudSeleccionada.remitente && (
-                  <div className="col-span-2">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                      Remitente
-                    </span>
-                    <span className="text-slate-800">{solicitudSeleccionada.remitente}</span>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                  Motivo
-                </span>
-                <span className="text-slate-800">{solicitudSeleccionada.motivo}</span>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600">
-                <strong>Lugar de Entrega:</strong> Área de Poscosecha los viernes, al finalizar la jornada laboral.
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                onClick={() => setSolicitudSeleccionada(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Capacidad Semanal de Poscosecha */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
@@ -496,7 +381,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por ID, semana, código, trabajador, motivo o remitente..."
+            placeholder="Buscar por ID, semana, código, trabajador o motivo..."
             className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 focus:border-[#0a2958] focus:ring-2 focus:ring-[#0a2958]/20 outline-hidden font-medium"
           />
         </div>
@@ -581,7 +466,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
         </div>
       </div>
 
-      {/* Tabla con encabezados solicitados: Id, Fecha, Semana, Código, Nombre, Producto, Sede, Motivo, Fecha Entrega, Remitente */}
+      {/* Tabla con encabezados solicitados: Id, Fecha, Semana, Código, Nombre, Producto, Sede, Motivo, Fecha Entrega */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="w-full max-h-[520px] overflow-y-auto overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -596,15 +481,12 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                 <th className="py-3 px-4">Sede</th>
                 <th className="py-3 px-4">Motivo</th>
                 <th className="py-3 px-4">Fecha Entrega</th>
-                <th className="py-3 px-4">Remitente</th>
-                <th className="py-3 px-4">Drive</th>
-                <th className="py-3 px-4 text-center">Ver</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-8 text-center text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-400">
                     No se encontraron solicitudes con los filtros aplicados.
                   </td>
                 </tr>
@@ -645,31 +527,6 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap font-semibold text-slate-900">
                       {formatShortDate(s.fechaEntrega)}
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                      {s.remitente}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      {s.syncedToDrive ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-bold">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          Drive
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 font-medium">
-                          <AlertCircle className="w-3.5 h-3.5" />
-                          Local
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <button
-                        onClick={() => setSolicitudSeleccionada(s)}
-                        className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-[#0a2958] transition cursor-pointer"
-                        title="Ver Ficha Completa"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
                     </td>
                   </tr>
                 ))

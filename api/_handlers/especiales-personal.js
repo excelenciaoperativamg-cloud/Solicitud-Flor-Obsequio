@@ -503,7 +503,7 @@ export default async function handler(req, res) {
         }
 
         const prodNorm = normalizarTextoComp(item.producto);
-        const esBouquet = prodNorm === 'BOUQUET';
+        const sinColor = prodNorm === 'BOUQUET' || prodNorm === 'GYPSO';
         const coloresParseados = [];
         const vistosCol = new Set();
         for (const parte of String(item.color || '').split(/[,;]+/)) {
@@ -516,13 +516,13 @@ export default async function handler(req, res) {
           }
         }
 
-        if (!esBouquet && coloresParseados.length === 0) {
+        if (!sinColor && coloresParseados.length === 0) {
           return res.status(400).json({
             success: false,
             error: `Especifique el color que requiere para ${item.producto}.`,
           });
         }
-        if (!esBouquet && coloresParseados.length > MAX_COLORES_POR_PRODUCTO_EP) {
+        if (!sinColor && coloresParseados.length > MAX_COLORES_POR_PRODUCTO_EP) {
           return res.status(400).json({
             success: false,
             error: `Solo se permiten máximo ${MAX_COLORES_POR_PRODUCTO_EP} opciones de color para ${item.producto}.`,
@@ -690,10 +690,11 @@ export default async function handler(req, res) {
         const notificadoFinal = rawCorreo;
         const estadoFinal = String(item.estado || ESTADO_INICIAL_EP).trim() || ESTADO_INICIAL_EP;
 
-        const esBouquetItem = normalizarTextoComp(item.producto) === 'BOUQUET';
+        const prodNormItem = normalizarTextoComp(item.producto);
+        const sinColorItem = prodNormItem === 'BOUQUET' || prodNormItem === 'GYPSO';
         const coloresItemList = [];
         const vistosItemCol = new Set();
-        if (!esBouquetItem) {
+        if (!sinColorItem) {
           for (const parte of String(item.color || '').split(/[,;]+/)) {
             const limpio = parte.trim();
             if (!limpio) continue;
@@ -704,7 +705,7 @@ export default async function handler(req, res) {
             }
           }
         }
-        const colorNormalizadoItem = esBouquetItem
+        const colorNormalizadoItem = sinColorItem
           ? ''
           : coloresItemList.slice(0, MAX_COLORES_POR_PRODUCTO_EP).join(', ');
 
