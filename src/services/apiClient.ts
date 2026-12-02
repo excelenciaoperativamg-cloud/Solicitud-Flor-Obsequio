@@ -82,7 +82,7 @@ export const fetchSolicitudesIntExtApi = async (): Promise<{
 }> => {
   try {
     const res = await fetch('/api/solicitudes-int-ext');
-    if (!res.ok) throw new Error('Error al consultar Especiales Empresa');
+    if (!res.ok) throw new Error('Error al consultar Solicitud Empresa');
     const data = await res.json();
     return {
       solicitudes: data.solicitudes || [],
@@ -93,7 +93,7 @@ export const fetchSolicitudesIntExtApi = async (): Promise<{
       needsAppsScriptSheetUpdate: !!data.needsAppsScriptSheetUpdate,
     };
   } catch (error) {
-    console.warn('Error consultando Especiales Empresa:', error);
+    console.warn('Error consultando Solicitud Empresa:', error);
     return {
       solicitudes: [],
       sheetsSupported: false,
@@ -150,7 +150,7 @@ export const createSolicitudIntExtApi = async (
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Error al guardar en Especiales Empresa');
+    throw new Error(err.error || 'Error al guardar en Solicitud Empresa');
   }
   const data = await res.json();
   const solicitudes: SolicitudIntExt[] = Array.isArray(data.solicitudes)
@@ -211,7 +211,7 @@ export const fetchEspecialesPersonalApi = async (): Promise<{
 }> => {
   try {
     const res = await fetch('/api/especiales-personal');
-    if (!res.ok) throw new Error('Error al consultar Especiales Personal');
+    if (!res.ok) throw new Error('Error al consultar Solicitud Especial');
     const data = await res.json();
     return {
       solicitudes: data.solicitudes || [],
@@ -222,7 +222,7 @@ export const fetchEspecialesPersonalApi = async (): Promise<{
       needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
     };
   } catch (error) {
-    console.warn('Error consultando Especiales Personal:', error);
+    console.warn('Error consultando Solicitud Especial:', error);
     return {
       solicitudes: [],
       sheetsSupported: false,
@@ -268,7 +268,7 @@ export const createEspecialesPersonalApi = async (
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Error al guardar en Especiales Personal');
+    throw new Error(err.error || 'Error al guardar en Solicitud Especial');
   }
   const data = await res.json();
   const solicitudes: EspecialPersonal[] = Array.isArray(data.solicitudes)

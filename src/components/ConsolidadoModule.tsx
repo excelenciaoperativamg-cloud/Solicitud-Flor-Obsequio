@@ -48,8 +48,8 @@ interface ModuloMeta {
 }
 
 const MODULOS_CONSOLIDADO: ModuloMeta[] = [
-  { key: 'especiales-personal', label: 'Especiales Personal', shortLabel: 'Esp. Personal' },
-  { key: 'int-ext', label: 'Especiales Empresa', shortLabel: 'Esp. Empresa' },
+  { key: 'especiales-personal', label: 'Solicitud Especial', shortLabel: 'Sol. Especial' },
+  { key: 'int-ext', label: 'Solicitud Empresa', shortLabel: 'Sol. Empresa' },
   { key: 'obsequio-visitantes', label: 'Obsequio Visitantes', shortLabel: 'Visitantes' },
   { key: 'solicitud-comunidad', label: 'Solicitud Comunidad', shortLabel: 'Comunidad' },
 ];
@@ -295,7 +295,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         uid: `ep-${r.id}`,
         id: r.id,
         moduloKey: 'especiales-personal',
-        moduloLabel: 'Especiales Personal',
+        moduloLabel: 'Solicitud Especial',
         fechaSolicitud: r.fechaSolicitud || '',
         fechaEntrega: r.fechaEntrega || '',
         horaEntrega: '',
@@ -333,7 +333,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         uid: `ie-${r.id}`,
         id: r.id,
         moduloKey: 'int-ext',
-        moduloLabel: 'Especiales Empresa',
+        moduloLabel: 'Solicitud Empresa',
         fechaSolicitud: r.fechaSolicitud || '',
         fechaEntrega: r.fechaEntrega || '',
         horaEntrega: r.horaEntrega || '',
@@ -955,7 +955,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Especiales Personal · Especiales Empresa · Obsequio Visitantes · Solicitud Comunidad
+            Solicitud Especial · Solicitud Empresa · Obsequio Visitantes · Solicitud Comunidad
           </p>
         </div>
 
@@ -1308,7 +1308,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               </p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {registrosConsolidados.length === 0
-                  ? 'Aún no se han registrado solicitudes en Especiales Personal, Especiales Empresa, Obsequio Visitantes o Solicitud Comunidad.'
+                  ? 'Aún no se han registrado solicitudes en Solicitud Especial, Solicitud Empresa, Obsequio Visitantes o Solicitud Comunidad.'
                   : 'Ninguna solicitud coincide con la combinación actual de Semana, Producto, Estado o búsqueda.'}
               </p>
             </div>

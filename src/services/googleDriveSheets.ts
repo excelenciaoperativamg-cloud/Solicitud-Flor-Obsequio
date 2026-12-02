@@ -476,7 +476,7 @@ export const appendSolicitudIntExtToDrive = async (
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error?.message || 'Error al guardar en Especiales Empresa');
+    throw new Error(err.error?.message || 'Error al guardar en Solicitud Empresa');
   }
 
   return true;

@@ -24,20 +24,20 @@ export interface FormularioMeta {
 export const FORMULARIOS_PERMISOS_META: FormularioMeta[] = [
   {
     key: 'formulario',
-    nombre: 'Solicitud Personal',
-    modulo: 'Solicitud Personal',
+    nombre: 'Solicitud Ramo',
+    modulo: 'Solicitud Ramo',
     descripcion: 'Formulario principal de solicitud semanal de flor para colaboradores.',
   },
   {
     key: 'especiales-personal',
-    nombre: 'Especiales Personal',
-    modulo: 'Especiales Personal',
+    nombre: 'Solicitud Especial',
+    modulo: 'Solicitud Especial',
     descripcion: 'Solicitudes especiales de trabajadores con carta de solicitud adjunta.',
   },
   {
     key: 'int-ext',
-    nombre: 'Especiales Empresa',
-    modulo: 'Especiales Empresa',
+    nombre: 'Solicitud Empresa',
+    modulo: 'Solicitud Empresa',
     descripcion: 'Solicitudes internas o especiales registradas a nombre de la empresa.',
   },
   {
@@ -55,7 +55,7 @@ export const FORMULARIOS_PERMISOS_META: FormularioMeta[] = [
   {
     key: 'solicitudes',
     nombre: 'Resumen Solicitud',
-    modulo: 'Solicitud Personal',
+    modulo: 'Solicitud Ramo',
     descripcion: 'Tabla consolidada con el resumen de solicitudes personales registradas.',
   },
   {
@@ -63,7 +63,7 @@ export const FORMULARIOS_PERMISOS_META: FormularioMeta[] = [
     nombre: 'Consolidado',
     modulo: 'Consolidado',
     descripcion:
-      'Módulo consolidado de Especiales Personal, Especiales Empresa, Obsequio Visitantes y Solicitud Comunidad.',
+      'Módulo consolidado de Solicitud Especial, Solicitud Empresa, Obsequio Visitantes y Solicitud Comunidad.',
   },
 ];
 

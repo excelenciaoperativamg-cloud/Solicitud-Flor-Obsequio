@@ -495,7 +495,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
           });
         } catch {}
       } else {
-        setErrores({ general: res.error || 'No se pudo registrar la solicitud en Especiales Empresa.' });
+        setErrores({ general: res.error || 'No se pudo registrar la solicitud en Solicitud Empresa.' });
       }
     } catch (err: any) {
       setErrores({ general: err.message || 'Error inesperado al registrar.' });
@@ -606,8 +606,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Especiales Empresa');
-    XLSX.writeFile(wb, `Especiales_Empresa_${getTodayString()}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Solicitud Empresa');
+    XLSX.writeFile(wb, `Solicitud_Empresa_${getTodayString()}.xlsx`);
   };
 
   const primeraExitosa = solicitudesExitosas[0];
@@ -627,24 +627,24 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 {solicitudesExitosas.length > 1 ? (
                   <>
                     Se registraron <strong>{solicitudesExitosas.length} productos</strong> por separado en{' '}
-                    <strong>Especiales Empresa</strong>.
+                    <strong>Solicitud Empresa</strong>.
                   </>
                 ) : (
                   <>
-                    La solicitud fue registrada en <strong>Especiales Empresa</strong>.
+                    La solicitud fue registrada en <strong>Solicitud Empresa</strong>.
                   </>
                 )}
               </p>
               {avisoPendienteScript ? (
                 <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left">
                   Se guardó en el respaldo del servidor. Para que escriba directamente en la pestaña{' '}
-                  <strong>Especiales Empresa</strong> de Google Sheets, el administrador debe actualizar la versión del código en{' '}
+                  <strong>Solicitud Empresa</strong> de Google Sheets, el administrador debe actualizar la versión del código en{' '}
                   <strong>Administración → Google Drive</strong>.
                 </div>
               ) : needsAppsScriptSheetUpdate ? (
                 <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left">
                   El script publicado en Google Apps Script aún corresponde a la versión anterior. Para guardar directamente en{' '}
-                  <strong>Especiales Empresa</strong>, el administrador debe copiar el código actualizado desde{' '}
+                  <strong>Solicitud Empresa</strong>, el administrador debe copiar el código actualizado desde{' '}
                   <strong>Administración → Google Drive</strong> e implementar una <strong>Nueva versión</strong>.
                 </div>
               ) : null}
@@ -877,7 +877,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         </div>
       )}
 
-      {/* Formulario principal ESPECIALES EMPRESA */}
+      {/* Formulario principal SOLICITUD EMPRESA */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-slate-50 to-white">
           <div className="flex items-center gap-3">
@@ -885,7 +885,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               <FilePlus2 className="w-5 h-5 text-[#E60000]" />
             </div>
             <h2 className="text-base font-extrabold text-[#0a2958] uppercase tracking-wide">
-              ESPECIALES EMPRESA
+              SOLICITUD EMPRESA
             </h2>
           </div>
 
@@ -908,14 +908,14 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
           <div className="mx-6 mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              La hoja <strong>Especiales Empresa</strong> aún no responde desde el webhook activo de Apps Script. Para sincronizar en tiempo real con Google Sheets, el administrador debe copiar el código actualizado desde <strong>Administración → Google Drive</strong> e implementar una <strong>Nueva versión</strong>.
+              La hoja <strong>Solicitud Empresa</strong> aún no responde desde el webhook activo de Apps Script. Para sincronizar en tiempo real con Google Sheets, el administrador debe copiar el código actualizado desde <strong>Administración → Google Drive</strong> e implementar una <strong>Nueva versión</strong>.
             </div>
           </div>
         ) : needsAppsScriptSheetUpdate ? (
           <div className="mx-6 mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              El webhook actual de Google Apps Script aún no está actualizado para usar únicamente la pestaña <strong>Especiales Empresa</strong>{intExtSheetActual ? ` (apuntando actualmente a ${intExtSheetActual})` : ''}. Para que los registros se guarden en <strong>Especiales Empresa</strong>, el administrador debe copiar el código ajustado desde <em>Administración → Google Drive → Copiar código</em> e implementar una <strong>Nueva versión</strong> en Google Sheets.
+              El webhook actual de Google Apps Script aún no está actualizado para usar la pestaña <strong>Solicitud Empresa</strong>{intExtSheetActual ? ` (apuntando actualmente a ${intExtSheetActual})` : ''}. Para que los registros se guarden correctamente, el administrador debe copiar el código ajustado desde <em>Administración → Google Drive → Copiar código</em> e implementar una <strong>Nueva versión</strong> en Google Sheets.
             </div>
           </div>
         ) : !emailSupported ? (
@@ -1419,7 +1419,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               ) : (
                 <>
                   <Send className="w-4 h-4 text-[#E60000]" />
-                  <span>Registrar Especiales Empresa</span>
+                  <span>Registrar Solicitud Empresa</span>
                 </>
               )}
             </button>
@@ -1428,13 +1428,13 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         )}
       </div>
 
-      {/* Historial de registros en hoja Especiales Empresa */}
+      {/* Historial de registros en hoja Solicitud Empresa */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
         <div className="px-6 py-4 border-b border-slate-100 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-[#0a2958]">
-                Registros en Especiales Empresa ({solicitudesFiltradas.length})
+                Registros en Solicitud Empresa ({solicitudesFiltradas.length})
               </h3>
               <p className="text-xs text-slate-500">
                 Mostrando <strong className="text-slate-700">{solicitudesFiltradas.length}</strong> de{' '}
@@ -1616,7 +1616,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <tr>
                   <td colSpan={15} className="py-8 text-center text-slate-400">
                     {solicitudesIntExt.length === 0
-                      ? 'No hay registros en Especiales Empresa todavía.'
+                      ? 'No hay registros en Solicitud Empresa todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
                   </td>
                 </tr>

@@ -30,7 +30,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: false,
         error:
-          'Se conectó con Google Drive, pero Apps Script leyó registros de otra pestaña (ej. Especiales Empresa) en lugar de "Maestro". Copie el código actualizado arriba y publíquelo como "Nueva versión".',
+          'Se conectó con Google Drive, pero Apps Script leyó registros de otra pestaña (ej. Solicitud Empresa) en lugar de "Maestro". Copie el código actualizado arriba y publíquelo como "Nueva versión".',
       });
     }
 

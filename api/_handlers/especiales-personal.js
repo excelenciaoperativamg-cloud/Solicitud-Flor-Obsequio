@@ -573,7 +573,7 @@ export default async function handler(req, res) {
       if (itemsInput.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'Debe enviar al menos un producto para registrar en Especiales Personal.',
+          error: 'Debe enviar al menos un producto para registrar en Solicitud Especial.',
         });
       }
 
@@ -616,7 +616,7 @@ export default async function handler(req, res) {
         ) {
           return res.status(400).json({
             success: false,
-            error: 'Faltan campos obligatorios para registrar en Especiales Personal.',
+            error: 'Faltan campos obligatorios para registrar en Solicitud Especial.',
           });
         }
 
@@ -629,7 +629,7 @@ export default async function handler(req, res) {
         ) {
           return res.status(400).json({
             success: false,
-            error: `La cantidad por producto en Especiales Personal debe ser entre 1 y ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`,
+            error: `La cantidad por producto en Solicitud Especial debe ser entre 1 y ${MAX_RAMOS_POR_PRODUCTO_EP} ramos.`,
           });
         }
 
@@ -727,8 +727,9 @@ export default async function handler(req, res) {
         manualCorreoValidado = parsedNotif.normalizado;
       }
 
+      const VALID_EP_SHEET_NAMES = new Set(['especiales personal', 'solicitud especial']);
       const targetSheetOk =
-        supportsEspecialesPersonal && sheetName.toLowerCase() === 'especiales personal';
+        supportsEspecialesPersonal && VALID_EP_SHEET_NAMES.has(sheetName.toLowerCase());
 
       // Bloquear si el solicitante ya tiene una solicitud en estado Pendiente Aprobación
       const primerSolicitante = itemsInput[0];
@@ -761,7 +762,7 @@ export default async function handler(req, res) {
       if (ocasionesAno.size >= MAX_SOLICITUDES_POR_ANO_EP) {
         return res.status(409).json({
           success: false,
-          error: `Ha alcanzado el límite máximo de ${MAX_SOLICITUDES_POR_ANO_EP} solicitudes al año (${anoObjetivo}) en Especiales Personal.`,
+          error: `Ha alcanzado el límite máximo de ${MAX_SOLICITUDES_POR_ANO_EP} solicitudes al año (${anoObjetivo}) en Solicitud Especial.`,
         });
       }
 
@@ -912,7 +913,7 @@ export default async function handler(req, res) {
       saveEspecialesPersonalStorage(actualizadas);
 
       const needsAppsScriptUpdate =
-        !supportsEspecialesPersonal || sheetName.toLowerCase() !== 'especiales personal';
+        !supportsEspecialesPersonal || !VALID_EP_SHEET_NAMES.has(sheetName.toLowerCase());
 
       const gruposEnvioEp = agruparItemsPorCorreoProducto(
         creadas,
@@ -995,7 +996,7 @@ export default async function handler(req, res) {
             to: toSummaryEp,
             cc: ccSummaryEp,
             error:
-              'La versión activa de Google Apps Script aún no incluye Especiales Personal. Actualice el código desde Administración → Google Drive e implemente una Nueva versión.',
+              'La versión activa de Google Apps Script aún no incluye Solicitud Especial. Actualice el código desde Administración → Google Drive e implemente una Nueva versión.',
             needsAppsScriptUpdate: true,
           };
         } else {
@@ -1034,7 +1035,8 @@ export default async function handler(req, res) {
           Array.isArray(data?.solicitudesEspecialesPersonal)
         ) {
           const sheetName = String(data?.especialesPersonalSheetName || '').trim();
-          const needsAppsScriptUpdate = sheetName.toLowerCase() !== 'especiales personal';
+          const VALID_EP_SHEET_NAMES = new Set(['especiales personal', 'solicitud especial']);
+          const needsAppsScriptUpdate = !VALID_EP_SHEET_NAMES.has(sheetName.toLowerCase());
           const supportsEmailNotification = !!data?.supportsEmailNotification;
           const deHoja = (data.solicitudesEspecialesPersonal || []).map((r) =>
             normalizarEspecialPersonal({ ...r, syncedToDrive: true })
@@ -1070,7 +1072,7 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({
       success: false,
-      error: err.message || 'Error en Especiales Personal',
+      error: err.message || 'Error en Solicitud Especial',
     });
   }
 }

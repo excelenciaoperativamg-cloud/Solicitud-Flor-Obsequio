@@ -353,7 +353,7 @@ function parseCantidadAprobadaHoja_(raw) {
 }
 
 function leerSolicitudesIntExt(ss) {
-  var sheet = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
+  var sheet = buscarHojaPorNombre(ss, ["Especiales Empresa", "Solicitud Empresa"]);
   if (!sheet) return [];
   var values = sheet.getDataRange().getValues();
   if (!values || values.length < 2) return [];
@@ -430,7 +430,7 @@ function leerSolicitudesIntExt(ss) {
 }
 
 function leerEspecialesPersonal(ss) {
-  var sheet = buscarHojaPorNombre(ss, ["Especiales Personal"]);
+  var sheet = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]);
   if (!sheet) return [];
   var values = sheet.getDataRange().getValues();
   if (!values || values.length < 2) return [];
@@ -612,7 +612,7 @@ function subirFotoCartaDrive(ss, base64Data, mimeType, fileName, folderNameCusto
       }
     } catch (pe) {}
 
-    var folderName = folderNameCustom || "Cartas Autorizadas - Especiales Personal";
+    var folderName = folderNameCustom || "Cartas Autorizadas - Solicitud Especial";
     var targetFolder = null;
     var folders = parentFolder.getFoldersByName(folderName);
     if (folders.hasNext()) {
@@ -707,7 +707,7 @@ function filtrarCcSinDuplicados_(ccRaw, toValidos) {
 }
 
 /**
- * Envía un correo corporativo HTML con toda la información de la solicitud Especiales Empresa.
+ * Envía un correo corporativo HTML con toda la información de la solicitud Solicitud Empresa.
  */
 function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
   var parsedCorreos = parsearCorreosDestino(correoDestino);
@@ -781,11 +781,11 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
       "</div>"
     : "<div style=\"display:inline-block;background-color:#ffffff;color:#0a2958;font-weight:800;font-size:13px;padding:6px 10px;border-radius:6px;border-bottom:3px solid #E60000;letter-spacing:0.5px;\">MG</div>";
 
-  var asunto = "Flor de Obsequio - Especiales Empresa: " + idsTexto + " (" + String(primera.motivo || "Solicitud") + ")";
+  var asunto = "Flor de Obsequio - Solicitud Empresa: " + idsTexto + " (" + String(primera.motivo || "Solicitud") + ")";
 
   var textBody =
     "MG CONSULTORES S.A.S. - FLOR DE OBSEQUIO\n" +
-    "NUEVA SOLICITUD: ESPECIALES EMPRESA\n" +
+    "NUEVA SOLICITUD: SOLICITUD EMPRESA\n" +
     "==================================================\n" +
     "Id(s): " + idsTexto + "\n" +
     "Fecha de Solicitud: " + String(primera.fechaSolicitud || "") + "\n" +
@@ -816,7 +816,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
                 "<tr>" +
                   "<td style=\"vertical-align:top;\">" +
                     "<div style=\"font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fca5a5;margin-bottom:6px;\">MG CONSULTORES S.A.S. &bull; FLOR DE OBSEQUIO</div>" +
-                    "<div style=\"font-size:21px;font-weight:800;line-height:1.25;color:#ffffff;\">Nueva Solicitud: Especiales Empresa</div>" +
+                    "<div style=\"font-size:21px;font-weight:800;line-height:1.25;color:#ffffff;\">Nueva Solicitud: Solicitud Empresa</div>" +
                     "<div style=\"font-size:13px;color:#cbd5e1;margin-top:4px;\">Notificación corporativa automática de registro y entrega</div>" +
                   "</td>" +
                   "<td align=\"right\" style=\"vertical-align:top;padding-left:12px;\">" +
@@ -952,7 +952,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
 }
 
 /**
- * Envía un correo corporativo HTML con toda la información de la solicitud Especiales Personal.
+ * Envía un correo corporativo HTML con toda la información de la solicitud Solicitud Especial.
  */
 function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre, correoConfirmacionParam, ccDestino) {
   var DESTINO_FIJO = "angela.garcia@mg-consultores.com";
@@ -1029,11 +1029,11 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
       "</div>"
     : "<div style=\"display:inline-block;background-color:#ffffff;color:#0a2958;font-weight:800;font-size:13px;padding:6px 10px;border-radius:6px;border-bottom:3px solid #E60000;letter-spacing:0.5px;\">MG</div>";
 
-  var asunto = "Flor de Obsequio - Especiales Personal: " + idsTexto + " (" + String(primera.motivo || "Solicitud") + ")";
+  var asunto = "Flor de Obsequio - Solicitud Especial: " + idsTexto + " (" + String(primera.motivo || "Solicitud") + ")";
 
   var textBody =
     "MG CONSULTORES S.A.S. - FLOR DE OBSEQUIO\n" +
-    "NUEVA SOLICITUD: ESPECIALES PERSONAL\n" +
+    "NUEVA SOLICITUD: SOLICITUD ESPECIAL\n" +
     "==================================================\n" +
     "Id(s): " + idsTexto + "\n" +
     "Fecha de Solicitud: " + String(primera.fechaSolicitud || "") + "\n" +
@@ -1066,7 +1066,7 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
                 "<tr>" +
                   "<td style=\"vertical-align:top;\">" +
                     "<div style=\"font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fca5a5;margin-bottom:6px;\">MG CONSULTORES S.A.S. &bull; FLOR DE OBSEQUIO</div>" +
-                    "<div style=\"font-size:21px;font-weight:800;line-height:1.25;color:#ffffff;\">Nueva Solicitud: Especiales Personal</div>" +
+                    "<div style=\"font-size:21px;font-weight:800;line-height:1.25;color:#ffffff;\">Nueva Solicitud: Solicitud Especial</div>" +
                     "<div style=\"font-size:13px;color:#cbd5e1;margin-top:4px;\">Notificación corporativa automática de registro y entrega</div>" +
                   "</td>" +
                   "<td align=\"right\" style=\"vertical-align:top;padding-left:12px;\">" +
@@ -1733,8 +1733,8 @@ function doGet(e) {
     var solicitudesObsequioVisitantes = leerObsequioVisitantes(ss);
     var permisosFormularios = leerPermisosFormularios(ss);
     var correosAutorizados = leerCorreosAutorizados(ss);
-    var hojaIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
-    var hojaEp = buscarHojaPorNombre(ss, ["Especiales Personal"]);
+    var hojaIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa", "Solicitud Empresa"]);
+    var hojaEp = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]);
     var hojaSc = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
     var hojaOv = buscarHojaPorNombre(ss, ["Obsequio Visitantes", "Obsequio Visitante"]);
     return responder({
@@ -1764,8 +1764,8 @@ function doGet(e) {
       supportsCopiaGerenciaPorProducto: true,
       supportsEmailNotification: true,
       supportsCantidadAprobadaEstado: true,
-      intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Especiales Empresa",
-      especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Especiales Personal",
+      intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Solicitud Empresa",
+      especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Solicitud Especial",
       solicitudComunidadSheetName: hojaSc ? hojaSc.getName() : "Solicitud Comunidad",
       obsequioVisitantesSheetName: hojaOv ? hojaOv.getName() : "Obsequio Visitantes"
     });
@@ -2085,9 +2085,9 @@ function escribirEspecialPersonal(sheet, data) {
 }
 
 function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado, cantidadAprobada) {
-  var sheet = buscarHojaPorNombre(ss, ["Especiales Personal"]);
+  var sheet = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]);
   if (!sheet) {
-    return { updated: false, message: "No se encontró la hoja Especiales Personal." };
+    return { updated: false, message: "No se encontró la hoja Solicitud Especial." };
   }
   var idTarget = String(idSolicitud || "").trim().toUpperCase();
   var estadoVal = String(nuevoEstado || "").trim();
@@ -2096,7 +2096,7 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado, cantidad
   }
   var values = sheet.getDataRange().getValues();
   if (!values || values.length < 2) {
-    return { updated: false, message: "La hoja Especiales Personal no tiene registros." };
+    return { updated: false, message: "La hoja Solicitud Especial no tiene registros." };
   }
   var headers = asegurarColumnasAprobacionYOrden_(sheet, values[0]);
   values = sheet.getDataRange().getValues();
@@ -2297,7 +2297,7 @@ function enviarCorreoRespuestaEstadoSolicitud(ss, formLabel, item, ccRaw, replyT
 function enviarCorreoRespuestaEstadoEspecialPersonal(ss, item, ccRaw, replyToRaw) {
   var ccFinal = String(ccRaw || "angela.garcia@mg-consultores.com").trim();
   var replyFinal = String(replyToRaw || ccFinal.split(",")[0] || "angela.garcia@mg-consultores.com").trim();
-  return enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", item, ccFinal, replyFinal);
+  return enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Especial", item, ccFinal, replyFinal);
 }
 
 /**
@@ -2514,9 +2514,9 @@ function leerPermisosFormularios(ss) {
 function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
   var sheet = buscarHojaPorNombre(ss, ["Permisos Formularios", "Permisos"]) || ss.insertSheet("Permisos Formularios");
   var etiquetas = {
-    "formulario": "Solicitud Personal",
-    "especiales-personal": "Especiales Personal",
-    "int-ext": "Especiales Empresa",
+    "formulario": "Solicitud Ramo",
+    "especiales-personal": "Solicitud Especial",
+    "int-ext": "Solicitud Empresa",
     "obsequio-visitantes": "Obsequio Visitantes",
     "solicitud-comunidad": "Solicitud Comunidad",
     "solicitudes": "Resumen Solicitud",
@@ -2696,8 +2696,8 @@ function leerCorreosAutorizados(ss) {
 function guardarCorreosAutorizados(ss, correosObj, actualizadoPor) {
   var sheet = buscarHojaPorNombre(ss, ["Correos Autorizados"]) || ss.insertSheet("Correos Autorizados");
   var etiquetas = {
-    "especiales-personal": "Especiales Personal",
-    "int-ext": "Especiales Empresa",
+    "especiales-personal": "Solicitud Especial",
+    "int-ext": "Solicitud Empresa",
     "obsequio-visitantes": "Obsequio Visitantes",
     "solicitud-comunidad": "Solicitud Comunidad"
   };
@@ -2844,8 +2844,8 @@ function doPost(e) {
 
     if (data.action === "ping" || data.action === "listar") {
       var workers = leerTrabajadores(ss);
-      var hojaIntExtPing = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
-      var hojaEpPing = buscarHojaPorNombre(ss, ["Especiales Personal"]);
+      var hojaIntExtPing = buscarHojaPorNombre(ss, ["Especiales Empresa", "Solicitud Empresa"]);
+      var hojaEpPing = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]);
       var hojaScPing = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
       var hojaOvPing = buscarHojaPorNombre(ss, ["Obsequio Visitantes", "Obsequio Visitante"]);
       return responder({
@@ -2875,8 +2875,8 @@ function doPost(e) {
         supportsCopiaGerenciaPorProducto: true,
         supportsEmailNotification: true,
         supportsCantidadAprobadaEstado: true,
-        intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Especiales Empresa",
-        especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Especiales Personal",
+        intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Solicitud Empresa",
+        especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Solicitud Especial",
         solicitudComunidadSheetName: hojaScPing ? hojaScPing.getName() : "Solicitud Comunidad",
         obsequioVisitantesSheetName: hojaOvPing ? hojaOvPing.getName() : "Obsequio Visitantes"
       });
@@ -3055,8 +3055,8 @@ function doPost(e) {
       });
     }
 
-    if (data.action === "registrar_especial_personal" || data.hoja === "Especiales Personal") {
-      var sheetEp = buscarHojaPorNombre(ss, ["Especiales Personal"]) || ss.insertSheet("Especiales Personal");
+    if (data.action === "registrar_especial_personal" || data.hoja === "Especiales Personal" || data.hoja === "Solicitud Especial") {
+      var sheetEp = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]) || ss.insertSheet("Solicitud Especial");
       data.notificado = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.notificado || "", data.producto || "") || data.notificado;
       escribirEspecialPersonal(sheetEp, data);
       return responder({
@@ -3084,7 +3084,7 @@ function doPost(e) {
         };
         var ccEpAuto = resolverCcRespuestaEstado_(ss, "especiales-personal", itemEpUpdated.producto || "", data.cc || "");
         var replyEpAuto = data.replyTo || (ccEpAuto ? ccEpAuto.split(",")[0].trim() : "");
-        var resMailEpAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", itemEpUpdated, ccEpAuto, replyEpAuto);
+        var resMailEpAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Especial", itemEpUpdated, ccEpAuto, replyEpAuto);
         emailResultEp = {
           requested: true,
           sent: !!resMailEpAuto.emailSent,
@@ -3112,7 +3112,7 @@ function doPost(e) {
       var itemRespEp = data.item || data;
       var ccResueltoEp = resolverCcRespuestaEstado_(ss, "especiales-personal", itemRespEp.producto || "", data.cc || "");
       var replyToResueltoEp = data.replyTo || (ccResueltoEp ? ccResueltoEp.split(",")[0].trim() : "");
-      var resMailResp = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", itemRespEp, ccResueltoEp, replyToResueltoEp);
+      var resMailResp = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Especial", itemRespEp, ccResueltoEp, replyToResueltoEp);
       return responder({
         status: "success",
         emailSent: !!resMailResp.emailSent,
@@ -3126,7 +3126,7 @@ function doPost(e) {
     }
 
     if (data.action === "actualizar_estado_int_ext") {
-      var resEstadoIe = actualizarEstadoSolicitudGeneral(ss, ["Especiales Empresa"], data.id, data.estado, "Especiales Empresa", data.cantidadAprobada, true);
+      var resEstadoIe = actualizarEstadoSolicitudGeneral(ss, ["Especiales Empresa", "Solicitud Empresa"], data.id, data.estado, "Solicitud Empresa", data.cantidadAprobada, true);
       var listaActualizadaIe = leerSolicitudesIntExt(ss);
       var emailResultIe = null;
       var estadoFinalIe = String(resEstadoIe.estado || data.estado || "").trim();
@@ -3138,7 +3138,7 @@ function doPost(e) {
         };
         var ccIeAuto = resolverCcRespuestaEstado_(ss, "int-ext", itemIeUpdated.producto || "", data.cc || "");
         var replyIeAuto = data.replyTo || (ccIeAuto ? ccIeAuto.split(",")[0].trim() : "");
-        var resMailIeAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", itemIeUpdated, ccIeAuto, replyIeAuto);
+        var resMailIeAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Empresa", itemIeUpdated, ccIeAuto, replyIeAuto);
         emailResultIe = {
           requested: true,
           sent: !!resMailIeAuto.emailSent,
@@ -3166,7 +3166,7 @@ function doPost(e) {
       var itemRespIe = data.item || data;
       var ccResueltoIe = resolverCcRespuestaEstado_(ss, "int-ext", itemRespIe.producto || "", data.cc || "");
       var replyToResueltoIe = data.replyTo || (ccResueltoIe ? ccResueltoIe.split(",")[0].trim() : "");
-      var resMailRespIe = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", itemRespIe, ccResueltoIe, replyToResueltoIe);
+      var resMailRespIe = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Empresa", itemRespIe, ccResueltoIe, replyToResueltoIe);
       return responder({
         status: "success",
         emailSent: !!resMailRespIe.emailSent,
@@ -3247,8 +3247,8 @@ function doPost(e) {
       });
     }
 
-    if (data.action === "registrar_int_ext" || data.hoja === "Especiales Empresa") {
-      var sheetIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa"]) || ss.insertSheet("Especiales Empresa");
+    if (data.action === "registrar_int_ext" || data.hoja === "Especiales Empresa" || data.hoja === "Solicitud Empresa") {
+      var sheetIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa", "Solicitud Empresa"]) || ss.insertSheet("Solicitud Empresa");
       escribirSolicitudIntExt(sheetIntExt, data);
       return responder({
         status: "success",

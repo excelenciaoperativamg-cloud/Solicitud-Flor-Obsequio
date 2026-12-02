@@ -517,7 +517,7 @@ export default function App() {
       } else if (res.needsAppsScriptSheetUpdate) {
         setIntExtSheetsSupported(true);
         mostrarToast(
-          'Actualice el script en Google Drive (Nueva versión) para escribir directamente en Especiales Empresa'
+          'Actualice el script en Google Drive (Nueva versión) para escribir directamente en Solicitud Empresa'
         );
       } else if (res.emailNotification?.requested && res.emailNotification.sent) {
         setIntExtSheetsSupported(true);
@@ -530,15 +530,15 @@ export default function App() {
         setIntExtSheetsSupported(true);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en Especiales Empresa (notificación por correo pendiente)`
-            : 'Solicitud registrada en Especiales Empresa (notificación por correo pendiente)'
+            ? `${total} registros guardados en Solicitud Empresa (notificación por correo pendiente)`
+            : 'Solicitud registrada en Solicitud Empresa (notificación por correo pendiente)'
         );
       } else {
         setIntExtSheetsSupported(true);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en la hoja Especiales Empresa`
-            : 'Solicitud registrada en la hoja Especiales Empresa'
+            ? `${total} registros guardados en la hoja Solicitud Empresa`
+            : 'Solicitud registrada en la hoja Solicitud Empresa'
         );
       }
       return {
@@ -551,7 +551,7 @@ export default function App() {
         emailNotification: res.emailNotification,
       };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Error al guardar en Especiales Empresa' };
+      return { success: false, error: err.message || 'Error al guardar en Solicitud Empresa' };
     }
   };
 
@@ -661,29 +661,29 @@ export default function App() {
         setEpSheetsSupported(!res.pendingAppsScriptUpdate);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en respaldo local (actualice Apps Script para Especiales Personal)`
-            : 'Guardado en respaldo local (actualice Apps Script para Especiales Personal)'
+            ? `${total} registros guardados en respaldo local (actualice Apps Script para Solicitud Especial)`
+            : 'Guardado en respaldo local (actualice Apps Script para Solicitud Especial)'
         );
       } else if (res.emailNotification?.requested && res.emailNotification.sent) {
         setEpSheetsSupported(true);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en Especiales Personal y notificación enviada a ${res.emailNotification.to}`
-            : `Solicitud guardada en Especiales Personal y notificación enviada a ${res.emailNotification.to}`
+            ? `${total} registros guardados en Solicitud Especial y notificación enviada a ${res.emailNotification.to}`
+            : `Solicitud guardada en Solicitud Especial y notificación enviada a ${res.emailNotification.to}`
         );
       } else if (res.emailNotification?.requested && !res.emailNotification.sent) {
         setEpSheetsSupported(true);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en Especiales Personal (notificación por correo pendiente)`
-            : 'Solicitud guardada en Especiales Personal (notificación por correo pendiente)'
+            ? `${total} registros guardados en Solicitud Especial (notificación por correo pendiente)`
+            : 'Solicitud guardada en Solicitud Especial (notificación por correo pendiente)'
         );
       } else {
         setEpSheetsSupported(true);
         mostrarToast(
           total > 1
-            ? `${total} registros guardados en la hoja Especiales Personal`
-            : 'Solicitud registrada en la hoja Especiales Personal'
+            ? `${total} registros guardados en la hoja Solicitud Especial`
+            : 'Solicitud registrada en la hoja Solicitud Especial'
         );
       }
 
@@ -700,7 +700,7 @@ export default function App() {
     } catch (err: any) {
       return {
         success: false,
-        error: err.message || 'Error al guardar en Especiales Personal',
+        error: err.message || 'Error al guardar en Solicitud Especial',
       };
     }
   };

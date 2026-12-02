@@ -18,23 +18,23 @@ interface NavbarProps {
 const CONTEXTO_POR_TAB: Record<TabNavegacion, { seccion: string; modulo: string; pagina: string }> = {
   formulario: {
     seccion: 'Gestión de Solicitudes',
-    modulo: 'Solicitud Personal',
-    pagina: 'Formulario de Solicitud',
+    modulo: 'Solicitud Ramo',
+    pagina: 'Formulario Solicitud Ramo',
   },
   solicitudes: {
     seccion: 'Gestión de Solicitudes',
-    modulo: 'Solicitud Personal',
+    modulo: 'Solicitud Ramo',
     pagina: 'Resumen Solicitud',
   },
   'int-ext': {
     seccion: 'Gestión de Solicitudes',
-    modulo: 'Especiales Empresa',
-    pagina: 'Formulario Especiales Empresa',
+    modulo: 'Solicitud Empresa',
+    pagina: 'Formulario Solicitud Empresa',
   },
   'especiales-personal': {
     seccion: 'Gestión de Solicitudes',
-    modulo: 'Especiales Personal',
-    pagina: 'Formulario Especiales Personal',
+    modulo: 'Solicitud Especial',
+    pagina: 'Formulario Solicitud Especial',
   },
   'solicitud-comunidad': {
     seccion: 'Gestión de Solicitudes',

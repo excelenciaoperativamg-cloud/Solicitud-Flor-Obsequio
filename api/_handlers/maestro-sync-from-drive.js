@@ -22,7 +22,7 @@ export default async function handler(req, res) {
         success: false,
         invalidMaestroSheet: true,
         error:
-          'Apps Script está leyendo una hoja de solicitudes (ej. Especiales Empresa) en lugar de la pestaña "Maestro". Actualice Codigo.gs y cree una "Nueva versión".',
+          'Apps Script está leyendo una hoja de solicitudes (ej. Solicitud Empresa) en lugar de la pestaña "Maestro". Actualice Codigo.gs y cree una "Nueva versión".',
       });
     }
     return res.status(200).json({ success: false, error: data.message || 'No se pudieron extraer trabajadores de la hoja' });

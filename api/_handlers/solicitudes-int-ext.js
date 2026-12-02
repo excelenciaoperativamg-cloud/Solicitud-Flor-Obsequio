@@ -523,21 +523,21 @@ export default async function handler(req, res) {
         return res.status(403).json({
           success: false,
           error:
-            'Los ramos se deben solicitar antes del jueves de cada semana para la siguiente. El formulario de Especiales Empresa está deshabilitado los días viernes, sábado y domingo.',
+            'Los ramos se deben solicitar antes del jueves de cada semana para la siguiente. El formulario de Solicitud Empresa está deshabilitado los días viernes, sábado y domingo.',
         });
       }
 
       if (itemsInput.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'Debe seleccionar un producto para registrar en Especiales Empresa.',
+          error: 'Debe seleccionar un producto para registrar en Solicitud Empresa.',
         });
       }
 
       if (itemsInput.length > 1) {
         return res.status(400).json({
           success: false,
-          error: 'En Especiales Empresa solo se permite seleccionar un producto por solicitud.',
+          error: 'En Solicitud Empresa solo se permite seleccionar un producto por solicitud.',
         });
       }
 
@@ -563,14 +563,14 @@ export default async function handler(req, res) {
         ) {
           return res.status(400).json({
             success: false,
-            error: 'Faltan campos obligatorios para registrar en Especiales Empresa.',
+            error: 'Faltan campos obligatorios para registrar en Solicitud Empresa.',
           });
         }
         if (!PRODUCTOS_PERMITIDOS_INT_EXT.has(String(item.producto).trim())) {
           return res.status(400).json({
             success: false,
             error:
-              'Producto no permitido en Especiales Empresa. Seleccione Rosa, Clavel, Alstroemeria o Gypso.',
+              'Producto no permitido en Solicitud Empresa. Seleccione Rosa, Clavel, Alstroemeria o Gypso.',
           });
         }
         const correoConfirmacionVal = String(item.correoConfirmacion || '').trim();
@@ -642,8 +642,9 @@ export default async function handler(req, res) {
         .filter((c) => !rawToSet.has(c.toLowerCase()))
         .join(', ');
 
+      const VALID_INT_EXT_SHEET_NAMES = new Set(['especiales empresa', 'solicitud empresa']);
       const targetSheetIsEspeciales =
-        sheetsSupported && intExtSheetName.toLowerCase() === 'especiales empresa';
+        sheetsSupported && VALID_INT_EXT_SHEET_NAMES.has(intExtSheetName.toLowerCase());
 
       const existentesAcumulados = [...existentes];
       const creadas = [];
@@ -700,7 +701,7 @@ export default async function handler(req, res) {
       saveSolicitudesIntExtStorage(actualizadas);
 
       const needsAppsScriptSheetUpdate =
-        sheetsSupported && intExtSheetName.toLowerCase() !== 'especiales empresa';
+        sheetsSupported && !VALID_INT_EXT_SHEET_NAMES.has(intExtSheetName.toLowerCase());
 
       // Enviar una única notificación consolidada al correo corporativo indicado
       let emailNotification = {
@@ -790,7 +791,8 @@ export default async function handler(req, res) {
         const data = await callAppsScript(driveCfg.webhookUrl);
         if (data?.supportsIntExt === true || Array.isArray(data?.solicitudesIntExt)) {
           const intExtSheetName = String(data?.intExtSheetName || '').trim();
-          const needsAppsScriptSheetUpdate = intExtSheetName.toLowerCase() !== 'especiales empresa';
+          const VALID_INT_EXT_SHEET_NAMES = new Set(['especiales empresa', 'solicitud empresa']);
+          const needsAppsScriptSheetUpdate = !VALID_INT_EXT_SHEET_NAMES.has(intExtSheetName.toLowerCase());
           const supportsEmailNotification = !!data?.supportsEmailNotification;
           const deHoja = (data.solicitudesIntExt || []).map((r) =>
             normalizarIntExt({ ...r, syncedToDrive: true })
@@ -826,7 +828,7 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({
       success: false,
-      error: err.message || 'Error en Especiales Empresa',
+      error: err.message || 'Error en Solicitud Empresa',
     });
   }
 }

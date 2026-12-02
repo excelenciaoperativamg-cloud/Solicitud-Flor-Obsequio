@@ -56,16 +56,16 @@ export const FORMULARIOS_CORREOS_META: Array<{
 }> = [
   {
     key: 'especiales-personal',
-    nombre: 'Especiales Personal',
+    nombre: 'Solicitud Especial',
     descripcion:
       'Correos fijos por producto para notificación inicial y copia de respuesta de autorización, con copia independiente a cada Gerencia (HA, SC, MG).',
     defaultCorreos: ['angela.garcia@mg-consultores.com'],
   },
   {
     key: 'int-ext',
-    nombre: 'Especiales Empresa',
+    nombre: 'Solicitud Empresa',
     descripcion:
-      'Correos fijos por producto para recibir notificaciones de Especiales Empresa, con copia independiente a cada Gerencia (HA, SC, MG).',
+      'Correos fijos por producto para recibir notificaciones de Solicitud Empresa, con copia independiente a cada Gerencia (HA, SC, MG).',
     defaultCorreos: [],
   },
   {

@@ -416,7 +416,7 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
               <Flower className="w-5 h-5 text-[#E60000]" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-[#0a2958]">Formulario de Solicitud</h2>
+              <h2 className="text-base font-extrabold text-[#0a2958]">Solicitud Ramo</h2>
             </div>
           </div>
         </div>

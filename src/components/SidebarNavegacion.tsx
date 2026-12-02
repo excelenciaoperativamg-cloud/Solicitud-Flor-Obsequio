@@ -205,7 +205,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
               <div className="h-px bg-white/10 mx-1" />
             )}
 
-            {/* Solicitud Personal (con submenú expandible/contraíble) */}
+            {/* Solicitud Ramo (con submenú expandible/contraíble) */}
             {(verPersonal || verResumen) && (
               <div
                 className={`rounded-xl transition-colors ${
@@ -224,7 +224,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     }
                   }}
                   aria-expanded={!colapsado ? submenuPersonalAbierto : undefined}
-                  title="Solicitud Personal"
+                  title="Solicitud Ramo"
                   className={`w-full flex items-center ${
                     colapsado ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
                   } text-left rounded-xl cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-white`}
@@ -233,7 +233,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     <UserCheck className="w-4 h-4 shrink-0 text-white" />
                     {!colapsado && (
                       <span className="text-xs font-extrabold truncate whitespace-nowrap">
-                        Solicitud Personal
+                        Solicitud Ramo
                       </span>
                     )}
                   </span>
@@ -265,7 +265,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                             activeTab === 'formulario' ? 'text-[#E60000]' : 'opacity-85'
                           }`}
                         />
-                        <span className="truncate">Formulario de Solicitud</span>
+                        <span className="truncate">Formulario Solicitud Ramo</span>
                       </button>
                     )}
 
@@ -308,7 +308,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
               </div>
             )}
 
-            {/* Especiales Personal (visible para todo el personal del Maestro) */}
+            {/* Solicitud Especial (visible para todo el personal del Maestro) */}
             {verEspPersonal && (
               <div
                 className={`rounded-xl transition-colors ${
@@ -330,7 +330,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     }
                   }}
                   aria-expanded={!colapsado ? submenuEspPersonalAbierto : undefined}
-                  title="Especiales Personal"
+                  title="Solicitud Especial"
                   className={`w-full flex items-center ${
                     colapsado ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
                   } text-left rounded-xl cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-white`}
@@ -339,7 +339,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     <Users className="w-4 h-4 shrink-0 text-white" />
                     {!colapsado && (
                       <span className="text-xs font-extrabold truncate whitespace-nowrap">
-                        Especiales Personal
+                        Solicitud Especial
                       </span>
                     )}
                   </span>
@@ -368,14 +368,14 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                           activeTab === 'especiales-personal' ? 'text-[#E60000]' : 'opacity-85'
                         }`}
                       />
-                      <span className="truncate">Formulario Especiales Personal</span>
+                      <span className="truncate">Formulario Solicitud Especial</span>
                     </button>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Especiales Empresa (visible para AUXILIAR GESTIÓN HUMANA EAI, ANALISTA GESTIÓN HUMANA y ANALISTA GESTIÓN DE INFORMACIÓN EAI) */}
+            {/* Solicitud Empresa (visible para AUXILIAR GESTIÓN HUMANA EAI, ANALISTA GESTIÓN HUMANA y ANALISTA GESTIÓN DE INFORMACIÓN EAI) */}
             {verIntExt && (
               <div
                 className={`rounded-xl transition-colors ${
@@ -397,7 +397,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     }
                   }}
                   aria-expanded={!colapsado ? submenuEmpresaAbierto : undefined}
-                  title="Especiales Empresa"
+                  title="Solicitud Empresa"
                   className={`w-full flex items-center ${
                     colapsado ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
                   } text-left rounded-xl cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-white`}
@@ -406,7 +406,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                     <Building2 className="w-4 h-4 shrink-0 text-white" />
                     {!colapsado && (
                       <span className="text-xs font-extrabold truncate whitespace-nowrap">
-                        Especiales Empresa
+                        Solicitud Empresa
                       </span>
                     )}
                   </span>
@@ -435,7 +435,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                           activeTab === 'int-ext' ? 'text-[#E60000]' : 'opacity-85'
                         }`}
                       />
-                      <span className="truncate">Formulario Especiales</span>
+                      <span className="truncate">Formulario Solicitud Empresa</span>
                     </button>
                   </div>
                 )}

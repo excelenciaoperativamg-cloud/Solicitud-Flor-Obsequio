@@ -770,7 +770,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     }
     if (excedioLimiteAnual) {
       setErrores({
-        general: `Ha alcanzado el límite máximo de ${MAX_SOLICITUDES_POR_ANO_EP} solicitudes al año (${anoActual}) en Especiales Personal.`,
+        general: `Ha alcanzado el límite máximo de ${MAX_SOLICITUDES_POR_ANO_EP} solicitudes al año (${anoActual}) en Solicitud Especial.`,
       });
       return;
     }
@@ -880,7 +880,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         } catch {}
       } else {
         setErrores({
-          general: res.error || 'No se pudo guardar en la hoja Especiales Personal.',
+          general: res.error || 'No se pudo guardar en la hoja Solicitud Especial.',
         });
       }
     } finally {
@@ -994,8 +994,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Especiales Personal');
-    XLSX.writeFile(wb, `Especiales_Personal_${getTodayString()}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Solicitud Especial');
+    XLSX.writeFile(wb, `Solicitud_Especial_${getTodayString()}.xlsx`);
   };
 
   const primeraExitosa = solicitudesExitosas[0];
@@ -1021,7 +1021,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 {solicitudesExitosas.length > 1
                   ? `Se registraron ${solicitudesExitosas.length} productos por separado en `
                   : 'La solicitud fue registrada en '}
-                <strong>Especiales Personal</strong>.
+                <strong>Solicitud Especial</strong>.
               </p>
             </div>
 
@@ -1029,7 +1029,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs text-left flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                 <span>
-                  Guardado en respaldo local. Para escribir en la hoja <strong>Especiales Personal</strong>, el administrador debe actualizar el Apps Script e implementar una <strong>Nueva versión</strong>.
+                  Guardado en respaldo local. Para escribir en la hoja <strong>Solicitud Especial</strong>, el administrador debe actualizar el Apps Script e implementar una <strong>Nueva versión</strong>.
                 </span>
               </div>
             )}
@@ -1261,7 +1261,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         </div>
       )}
 
-      {/* Formulario Principal ESPECIALES PERSONAL */}
+      {/* Formulario Principal SOLICITUD ESPECIAL */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-slate-50 to-white">
           <div className="flex items-center gap-3">
@@ -1270,7 +1270,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
             </div>
             <div>
               <h2 className="text-base font-extrabold text-[#0a2958] uppercase tracking-wide">
-                ESPECIALES PERSONAL
+                SOLICITUD ESPECIAL
               </h2>
               <p className="text-[11px] text-slate-500">
                 Solicitudes especiales por trabajador (máximo {MAX_SOLICITUDES_POR_ANO_EP} solicitudes al año)
@@ -1297,7 +1297,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
           <div className="mx-6 mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              La hoja <strong>Especiales Personal</strong> aún no está activa en el webhook de Google Apps Script
+              La hoja <strong>Solicitud Especial</strong> aún no está activa en el webhook de Google Apps Script
               {especialesPersonalSheetActual ? ` (${especialesPersonalSheetActual})` : ''}. Para sincronizar directamente con Google Drive, el administrador debe copiar el código actualizado desde <strong>Administración → Google Drive</strong>, ejecutar <code>autorizarEnvioCorreos</code> e implementar una <strong>Nueva versión</strong>.
             </div>
           </div>
@@ -1336,7 +1336,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   </strong>
                   ). No podrá realizar ninguna solicitud adicional en este formulario mientras se encuentre en estado{' '}
                   <strong>Pendiente Aprobación</strong>. Puede consultar el estado de su solicitud abajo en{' '}
-                  <strong>Registros en Especiales Personal</strong>.
+                  <strong>Registros en Solicitud Especial</strong>.
                 </p>
               </div>
             </div>
@@ -1352,7 +1352,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   <strong>
                     {solicitudesAnoActualUsuario} de {MAX_SOLICITUDES_POR_ANO_EP}
                   </strong>{' '}
-                  solicitudes permitidas en el año <strong>{anoActual}</strong> en Especiales Personal. No es posible registrar más solicitudes este año.
+                  solicitudes permitidas en el año <strong>{anoActual}</strong> en Solicitud Especial. No es posible registrar más solicitudes este año.
                 </p>
               </div>
             </div>
@@ -2230,7 +2230,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   <span>
                     {productosSeleccionadosOrdenados.length > 1
                       ? `Registrar ${productosSeleccionadosOrdenados.length} productos`
-                      : 'Registrar Especiales Personal'}
+                      : 'Registrar Solicitud Especial'}
                   </span>
                 </>
               )}
@@ -2241,14 +2241,14 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         </form>
       </div>
 
-      {/* Historial: Registros en Especiales Personal */}
+      {/* Historial: Registros en Solicitud Especial */}
       {verRegistros && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
         <div className="px-6 py-4 border-b border-slate-100 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-[#0a2958]">
-                Registros en Especiales Personal ({solicitudesFiltradas.length})
+                Registros en Solicitud Especial ({solicitudesFiltradas.length})
               </h3>
               <p className="text-xs text-slate-500">
                 {verTodosRegistros ? 'Mostrando ' : 'Sus solicitudes registradas: '}
@@ -2461,7 +2461,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <tr>
                   <td colSpan={14} className="py-8 text-center text-slate-400">
                     {solicitudesVisiblesUsuario.length === 0
-                      ? 'No hay registros en Especiales Personal todavía.'
+                      ? 'No hay registros en Solicitud Especial todavía.'
                       : 'No hay registros que coincidan con los filtros seleccionados.'}
                   </td>
                 </tr>
