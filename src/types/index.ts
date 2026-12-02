@@ -99,25 +99,6 @@ export interface SolicitudComunidad {
   creadoEn?: number;
 }
 
-export interface IngresoSeleccion {
-  id: string;
-  fechaSolicitud: string;
-  codigo: string;
-  nombre: string;
-  sede: string;
-  producto: string;
-  cantidad: number;
-  motivo: string;
-  semana?: string;
-  fechaEntrega: string;
-  horaEntrega?: string;
-  observacion: string;
-  notificado?: string;
-  estado?: string;
-  syncedToDrive?: boolean;
-  creadoEn?: number;
-}
-
 export interface ObsequioVisitante {
   id: string;
   fechaSolicitud: string;
@@ -170,7 +151,6 @@ export type FormularioPermisoKey =
   | 'formulario'
   | 'especiales-personal'
   | 'int-ext'
-  | 'ingresos-seleccion'
   | 'obsequio-visitantes'
   | 'solicitud-comunidad'
   | 'solicitudes'
@@ -191,12 +171,18 @@ export type EstadoSolicitudGeneral = 'Pendiente Aprobación' | 'Aprobado' | 'No 
 export type CorreoAutorizadoFormKey =
   | 'especiales-personal'
   | 'int-ext'
-  | 'ingresos-seleccion'
   | 'obsequio-visitantes'
   | 'solicitud-comunidad';
 
+export type GrupoProductoCorreoKey = 'alstroemeria' | 'clavel' | 'rosa-bouquet-gypso';
+
+export type CorreosPorProductoMap = Record<GrupoProductoCorreoKey, string[]>;
+
 export interface CorreoAutorizadoConfig {
   correos: string[];
+  porProducto: CorreosPorProductoMap;
+  copiaGerenciaPorProducto: CorreosPorProductoMap;
+  copiaGerencia: string[];
   soloFijos: boolean;
 }
 

@@ -5,13 +5,18 @@ import {
   callAppsScript,
   verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
-import { resolverCorreosFijosForm } from './correos-autorizados.js';
+import {
+  resolverCorreosFijosForm,
+  resolverCorreosPorProductoForm,
+  resolverDestinatariosDesdeConfig,
+} from './correos-autorizados.js';
 
-const SEDES_VALIDAS = new Set(['MG', 'HA', 'SC']);
+const SEDES_VALIDAS = new Set(['MG', 'HA', 'SC', 'MG, HA']);
 const PRODUCTOS_POR_SEDE = {
   MG: new Set(['Rosa', 'Rosa (Color)', 'Rosa (Roja)', 'Bouquet', 'Gypso']),
-  HA: new Set(['Alstroemeria']),
+  HA: new Set(['Alstroemeria', 'Gypso']),
   SC: new Set(['Clavel']),
+  'MG, HA': new Set(['Gypso']),
 };
 const MOTIVO_FIJO_OV = 'Visitante';
 const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
@@ -19,9 +24,10 @@ const ESTADOS_PERMITIDOS_GENERAL = ['Pendiente Aprobación', 'Aprobado', 'No Apr
 
 function inferirSedePorProducto(producto) {
   const p = String(producto || '').trim().toLowerCase();
+  if (p.includes('gypso')) return 'MG, HA';
   if (p === 'alstroemeria') return 'HA';
   if (p === 'clavel') return 'SC';
-  if (p.includes('rosa') || p === 'bouquet' || p.includes('gypso')) return 'MG';
+  if (p.includes('rosa') || p === 'bouquet') return 'MG';
   return '';
 }
 
@@ -31,6 +37,35 @@ function getTodayStr() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function getColombiaNowParts() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+    const hour = Number(map.hour === '24' ? '0' : map.hour || 0);
+    const minute = Number(map.minute || 0);
+    const dateStr = `${map.year}-${map.month}-${map.day}`;
+    return { dateStr, hour, minute };
+  } catch {
+    const now = new Date();
+    return {
+      dateStr: getTodayStr(),
+      hour: now.getHours(),
+      minute: now.getMinutes(),
+    };
+  }
 }
 
 function addDaysToDateStr(dateString, days) {
@@ -181,15 +216,16 @@ export default async function handler(req, res) {
       // Reintento de envío de correo
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const cfgCorreos = await resolverCorreosFijosForm('obsequio-visitantes');
+        const prodRetry = String(itemsRetry[0]?.producto || body?.producto || '').trim();
+        const destProdRetry = await resolverCorreosPorProductoForm('obsequio-visitantes', prodRetry);
         const candNotifItem =
           itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
             ? itemsRetry[0]?.notificado
             : '';
         const rawRetry =
-          cfgCorreos.soloFijos && cfgCorreos.correosTexto
-            ? cfgCorreos.correosTexto
-            : String(body?.correoNotificacion || candNotifItem || cfgCorreos.correosTexto || '').trim();
+          destProdRetry.soloFijos && destProdRetry.toTexto
+            ? destProdRetry.toTexto
+            : String(body?.correoNotificacion || candNotifItem || destProdRetry.toTexto || '').trim();
         const parsedRetry = parsearCorreos(rawRetry);
         if (!parsedRetry.esValido) {
           return res.status(400).json({
@@ -199,6 +235,7 @@ export default async function handler(req, res) {
           });
         }
         const correoRetry = parsedRetry.normalizado;
+        const ccRetry = destProdRetry.ccTexto || '';
         if (!driveCfg.webhookUrl) {
           return res.status(200).json({
             success: true,
@@ -206,6 +243,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: correoRetry,
+              cc: ccRetry,
               error: 'No hay URL de webhook de Google Apps Script configurada.',
             },
           });
@@ -214,6 +252,7 @@ export default async function handler(req, res) {
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_obsequio_visitantes',
             correoDestino: correoRetry,
+            cc: ccRetry,
             items: itemsRetry,
           });
           return res.status(200).json({
@@ -222,6 +261,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: !!mailRes?.emailSent,
               to: mailRes?.to || correoRetry,
+              cc: mailRes?.cc || ccRetry,
               senderEmail: mailRes?.senderEmail || '',
               quotaRemaining:
                 typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
@@ -241,6 +281,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: correoRetry,
+              cc: ccRetry,
               error: formatearErrorCorreo(mailErr?.message || mailErr),
             },
           });
@@ -379,12 +420,16 @@ export default async function handler(req, res) {
             error: `El producto "${prodItem}" no corresponde a la sede ${sedeItem}.`,
           });
         }
-        const fechaBase = /^\d{4}-\d{2}-\d{2}$/.test(fechaSolItem) ? fechaSolItem : getTodayStr();
-        const fechaMin = addDaysToDateStr(fechaBase, 1);
+        const { dateStr: hoyCo, hour: horaCo, minute: minCo } = getColombiaNowParts();
+        const fechaBase = /^\d{4}-\d{2}-\d{2}$/.test(fechaSolItem) ? fechaSolItem : hoyCo;
+        const esDespuesDeLas7 = horaCo * 60 + minCo >= 7 * 60;
+        const fechaMin = esDespuesDeLas7 ? addDaysToDateStr(fechaBase, 1) : fechaBase;
         if (fechaEntItem < fechaMin) {
           return res.status(400).json({
             success: false,
-            error: `La Fecha Entrega debe solicitarse mínimo con un día de anticipación (a partir del ${fechaMin}).`,
+            error: esDespuesDeLas7
+              ? `Solicitar los ramos antes de la 7:00 am. Después de las 7:00 am la entrega queda habilitada a partir del ${fechaMin}.`
+              : `La Fecha Entrega no puede ser anterior al ${fechaMin}.`,
           });
         }
       }
@@ -425,11 +470,12 @@ export default async function handler(req, res) {
       }
 
       const cfgCorreos = await resolverCorreosFijosForm('obsequio-visitantes', sheetDataActual);
+      const destProducto = resolverDestinatariosDesdeConfig(cfgCorreos, itemsInput[0]?.producto);
       let rawCorreo = '';
-      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
-        rawCorreo = cfgCorreos.correosTexto;
+      if (cfgCorreos.soloFijos && destProducto.toTexto) {
+        rawCorreo = destProducto.toTexto;
       } else {
-        const inputCorreoRaw = inputCorreoManualRaw || cfgCorreos.correosTexto;
+        const inputCorreoRaw = inputCorreoManualRaw || destProducto.toTexto;
         if (inputCorreoRaw) {
           const parsedCorreo = parsearCorreos(inputCorreoRaw);
           if (!parsedCorreo.esValido) {
@@ -442,6 +488,10 @@ export default async function handler(req, res) {
           rawCorreo = parsedCorreo.normalizado;
         }
       }
+      const rawToSet = new Set(parsearCorreos(rawCorreo).correos.map((c) => c.toLowerCase()));
+      const rawCc = (destProducto.cc || [])
+        .filter((c) => !rawToSet.has(c.toLowerCase()))
+        .join(', ');
 
       const targetSheetOk =
         supportsObsequioVisitantes &&
@@ -508,6 +558,7 @@ export default async function handler(req, res) {
         requested: !!rawCorreo,
         sent: false,
         to: rawCorreo,
+        cc: rawCc,
         error: '',
         needsAppsScriptUpdate: false,
       };
@@ -518,12 +569,14 @@ export default async function handler(req, res) {
             const mailRes = await callAppsScript(driveCfg.webhookUrl, {
               action: 'notificar_obsequio_visitantes',
               correoDestino: rawCorreo,
+              cc: rawCc,
               items: creadas,
             });
             emailNotification = {
               requested: true,
               sent: !!mailRes?.emailSent,
               to: mailRes?.to || rawCorreo,
+              cc: mailRes?.cc || rawCc,
               senderEmail: mailRes?.senderEmail || '',
               quotaRemaining:
                 typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
@@ -541,6 +594,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: rawCorreo,
+              cc: rawCc,
               error: formatearErrorCorreo(mailErr?.message || mailErr),
               needsAppsScriptUpdate: false,
             };
@@ -550,6 +604,7 @@ export default async function handler(req, res) {
             requested: true,
             sent: false,
             to: rawCorreo,
+            cc: rawCc,
             error:
               'La versión activa de Google Apps Script aún no incluye la hoja "Obsequio Visitantes". Actualice el código desde Administración → Google Drive e implemente una Nueva versión.',
             needsAppsScriptUpdate: true,
@@ -559,6 +614,7 @@ export default async function handler(req, res) {
             requested: true,
             sent: false,
             to: rawCorreo,
+            cc: rawCc,
             error: 'No hay URL de webhook de Google Apps Script configurada.',
             needsAppsScriptUpdate: false,
           };

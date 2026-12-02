@@ -19,7 +19,6 @@ import * as XLSX from 'xlsx';
 import {
   EspecialPersonal,
   SolicitudIntExt,
-  IngresoSeleccion,
   ObsequioVisitante,
   SolicitudComunidad,
   TrabajadorMaestro,
@@ -39,7 +38,6 @@ import { ESTADOS_SOLICITUD_GENERAL } from '../utils/correosAutorizados';
 export type ModuloConsolidadoKey =
   | 'especiales-personal'
   | 'int-ext'
-  | 'ingresos-seleccion'
   | 'obsequio-visitantes'
   | 'solicitud-comunidad';
 
@@ -52,7 +50,6 @@ interface ModuloMeta {
 const MODULOS_CONSOLIDADO: ModuloMeta[] = [
   { key: 'especiales-personal', label: 'Especiales Personal', shortLabel: 'Esp. Personal' },
   { key: 'int-ext', label: 'Especiales Empresa', shortLabel: 'Esp. Empresa' },
-  { key: 'ingresos-seleccion', label: 'Ingresos Personal', shortLabel: 'Ingresos' },
   { key: 'obsequio-visitantes', label: 'Obsequio Visitantes', shortLabel: 'Visitantes' },
   { key: 'solicitud-comunidad', label: 'Solicitud Comunidad', shortLabel: 'Comunidad' },
 ];
@@ -110,7 +107,6 @@ interface ConsolidadoModuleProps {
   permisosFormularios?: PermisosFormulariosMap;
   solicitudesEspecialesPersonal: EspecialPersonal[];
   solicitudesIntExt: SolicitudIntExt[];
-  ingresosSeleccion: IngresoSeleccion[];
   obsequioVisitantes: ObsequioVisitante[];
   solicitudesComunidad: SolicitudComunidad[];
   onRecargarConsolidado?: () => Promise<void>;
@@ -246,7 +242,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
   permisosFormularios,
   solicitudesEspecialesPersonal,
   solicitudesIntExt,
-  ingresosSeleccion,
   obsequioVisitantes,
   solicitudesComunidad,
   onRecargarConsolidado,
@@ -289,7 +284,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Unificar los 5 formularios en una estructura común
+  // Unificar los 4 formularios en una estructura común
   const registrosConsolidados = useMemo<ConsolidadoItem[]>(() => {
     const lista: ConsolidadoItem[] = [];
 
@@ -361,37 +356,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         fotoCarta: '',
         ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
         rawIntExt: r,
-      });
-    }
-
-    for (const r of ingresosSeleccion) {
-      const sem = extraerSemana(r.semana, r.fechaEntrega || r.fechaSolicitud);
-      const prodNorm = normalizarProductoConsolidado(r.producto);
-      lista.push({
-        uid: `is-${r.id}`,
-        id: r.id,
-        moduloKey: 'ingresos-seleccion',
-        moduloLabel: 'Ingresos Personal',
-        fechaSolicitud: r.fechaSolicitud || '',
-        fechaEntrega: r.fechaEntrega || '',
-        horaEntrega: r.horaEntrega || '',
-        semanaNum: sem.num,
-        semanaLabel: sem.label,
-        sede: normalizarSedeCorta(r.sede),
-        solicitante: r.nombre || '—',
-        codigoOCedula: r.codigo || '—',
-        detalle: '',
-        productoRaw: r.producto || '',
-        productoNorm: prodNorm,
-        cantidad: Math.max(0, Number(r.cantidad) || 0),
-        cantidadAprobada: undefined,
-        motivo: r.motivo || '—',
-        observacion: r.observacion || '',
-        estado: normalizarEstadoConsolidado(r.estado),
-        notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
-        correoConfirmacion: '',
-        fotoCarta: '',
-        ordenTimestamp: parseTimestampOrden(r.fechaSolicitud, r.creadoEn),
       });
     }
 
@@ -474,7 +438,6 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
   }, [
     solicitudesEspecialesPersonal,
     solicitudesIntExt,
-    ingresosSeleccion,
     obsequioVisitantes,
     solicitudesComunidad,
   ]);
@@ -631,12 +594,11 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     };
   }, [registrosFiltrados]);
 
-  // Resumen por cada uno de los 5 formularios (usando Semana + Producto + Búsqueda)
+  // Resumen por cada uno de los 4 formularios (usando Semana + Producto + Búsqueda)
   const resumenPorModulo = useMemo(() => {
     const mapa: Record<ModuloConsolidadoKey, { solicitudes: number; unidades: number }> = {
       'especiales-personal': { solicitudes: 0, unidades: 0 },
       'int-ext': { solicitudes: 0, unidades: 0 },
-      'ingresos-seleccion': { solicitudes: 0, unidades: 0 },
       'obsequio-visitantes': { solicitudes: 0, unidades: 0 },
       'solicitud-comunidad': { solicitudes: 0, unidades: 0 },
     };
@@ -993,7 +955,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Especiales Personal · Especiales Empresa · Ingresos Personal · Obsequio Visitantes · Solicitud Comunidad
+            Especiales Personal · Especiales Empresa · Obsequio Visitantes · Solicitud Comunidad
           </p>
         </div>
 
@@ -1077,7 +1039,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         </div>
 
         {/* Resumen numérico por formulario */}
-        <div className="border-t border-slate-200 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <div className="border-t border-slate-200 bg-slate-50/70 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-200">
           {MODULOS_CONSOLIDADO.map((m) => {
             const st = resumenPorModulo[m.key];
             return (
@@ -1346,7 +1308,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               </p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {registrosConsolidados.length === 0
-                  ? 'Aún no se han registrado solicitudes en Especiales Personal, Especiales Empresa, Ingresos Personal, Obsequio Visitantes o Solicitud Comunidad.'
+                  ? 'Aún no se han registrado solicitudes en Especiales Personal, Especiales Empresa, Obsequio Visitantes o Solicitud Comunidad.'
                   : 'Ninguna solicitud coincide con la combinación actual de Semana, Producto, Estado o búsqueda.'}
               </p>
             </div>

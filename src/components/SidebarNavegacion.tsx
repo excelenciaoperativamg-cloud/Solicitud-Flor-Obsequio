@@ -14,7 +14,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
-  UserPlus,
   Gift,
   ShieldCheck,
   Layers,
@@ -31,7 +30,6 @@ import {
   puedeVerSolicitudIntExt,
   puedeVerEspecialesPersonal,
   puedeVerSolicitudComunidad,
-  puedeVerIngresosSeleccion,
   puedeVerObsequioVisitantes,
   puedeVerConsolidado,
 } from '../utils/roles';
@@ -41,7 +39,6 @@ export type TabNavegacion =
   | 'int-ext'
   | 'especiales-personal'
   | 'solicitud-comunidad'
-  | 'ingresos-seleccion'
   | 'obsequio-visitantes'
   | 'solicitudes'
   | 'consolidado'
@@ -93,7 +90,6 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
   const [submenuEmpresaAbierto, setSubmenuEmpresaAbierto] = useState(false);
   const [submenuEspPersonalAbierto, setSubmenuEspPersonalAbierto] = useState(false);
   const [submenuComunidadAbierto, setSubmenuComunidadAbierto] = useState(false);
-  const [submenuIngresosAbierto, setSubmenuIngresosAbierto] = useState(false);
   const [submenuVisitantesAbierto, setSubmenuVisitantesAbierto] = useState(false);
 
   const esAdmin = esRolAdmin(sesion);
@@ -104,7 +100,6 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
   const verIntExt = puedeVerSolicitudIntExt(sesion, permisosFormularios);
   const verEspPersonal = puedeVerEspecialesPersonal(sesion, permisosFormularios);
   const verComunidad = puedeVerSolicitudComunidad(sesion, permisosFormularios);
-  const verIngresosSeleccion = puedeVerIngresosSeleccion(sesion, permisosFormularios);
   const verObsequioVisitantes = puedeVerObsequioVisitantes(sesion, permisosFormularios);
   const verConsolidado = puedeVerConsolidado(sesion, permisosFormularios);
   const isDriveActive = !!(driveConfig.webhookUrl || userGoogleConnected);
@@ -113,7 +108,6 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
   const empresaActivo = activeTab === 'int-ext';
   const espPersonalActivo = activeTab === 'especiales-personal';
   const comunidadActivo = activeTab === 'solicitud-comunidad';
-  const ingresosActivo = activeTab === 'ingresos-seleccion';
   const visitantesActivo = activeTab === 'obsequio-visitantes';
   const consolidadoActivo = activeTab === 'consolidado';
   const maestroActivo = activeTab === 'maestro';
@@ -448,73 +442,6 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
               </div>
             )}
 
-            {/* Ingresos Personal */}
-            {verIngresosSeleccion && (
-              <div
-                className={`rounded-xl transition-colors ${
-                  ingresosActivo
-                    ? 'bg-[#E60000] text-white shadow-sm'
-                    : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-100'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (colapsado) {
-                      manejarSeleccion('ingresos-seleccion');
-                    } else {
-                      setSubmenuIngresosAbierto((prev) => !prev);
-                      if (!ingresosActivo) {
-                        manejarSeleccion('ingresos-seleccion');
-                      }
-                    }
-                  }}
-                  aria-expanded={!colapsado ? submenuIngresosAbierto : undefined}
-                  title="Ingresos Personal"
-                  className={`w-full flex items-center ${
-                    colapsado ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
-                  } text-left rounded-xl cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-white`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <UserPlus className="w-4 h-4 shrink-0 text-white" />
-                    {!colapsado && (
-                      <span className="text-xs font-extrabold truncate whitespace-nowrap">
-                        Ingresos Personal
-                      </span>
-                    )}
-                  </span>
-                  {!colapsado &&
-                    (submenuIngresosAbierto ? (
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-90" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-90" />
-                    ))}
-                </button>
-
-                {!colapsado && submenuIngresosAbierto && (
-                  <div className="px-2 pb-2 pt-0.5 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => manejarSeleccion('ingresos-seleccion')}
-                      aria-current={activeTab === 'ingresos-seleccion' ? 'page' : undefined}
-                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap ${
-                        activeTab === 'ingresos-seleccion'
-                          ? 'bg-white text-[#0a2958] font-extrabold shadow-xs'
-                          : 'text-slate-200 hover:bg-white/10 font-medium'
-                      }`}
-                    >
-                      <FilePlus2
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          activeTab === 'ingresos-seleccion' ? 'text-[#E60000]' : 'opacity-85'
-                        }`}
-                      />
-                      <span className="truncate">Formulario Ingresos Personal</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* Obsequio Visitantes */}
             {verObsequioVisitantes && (
               <div
@@ -649,7 +576,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
               </div>
             )}
 
-            {/* Consolidado de los 5 formularios */}
+            {/* Consolidado de los 4 formularios */}
             {verConsolidado && (
               <button
                 type="button"

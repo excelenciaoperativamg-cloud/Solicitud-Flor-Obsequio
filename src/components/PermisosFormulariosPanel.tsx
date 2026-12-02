@@ -59,7 +59,7 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
   const [borrador, setBorrador] = useState<PermisosFormulariosMap>(() =>
     clonarPermisosFormularios(permisos)
   );
-  const [formSeleccionado, setFormSeleccionado] = useState<FormularioPermisoKey>('ingresos-seleccion');
+  const [formSeleccionado, setFormSeleccionado] = useState<FormularioPermisoKey>('formulario');
   const [busquedaPersona, setBusquedaPersona] = useState('');
   const [busquedaCargo, setBusquedaCargo] = useState('');
   const [nuevaPalabraClave, setNuevaPalabraClave] = useState('');

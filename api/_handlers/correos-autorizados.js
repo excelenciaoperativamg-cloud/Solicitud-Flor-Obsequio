@@ -6,25 +6,43 @@ import {
   callAppsScript,
 } from '../_lib/storage.js';
 
+export const PRODUCTO_CORREO_GRUPOS = ['alstroemeria', 'clavel', 'rosa-bouquet-gypso'];
+
+function crearPorProductoVacio(seed = []) {
+  return {
+    alstroemeria: [...seed],
+    clavel: [...seed],
+    'rosa-bouquet-gypso': [...seed],
+  };
+}
+
 export const DEFAULT_CORREOS_AUTORIZADOS = {
   'especiales-personal': {
     correos: ['angela.garcia@mg-consultores.com'],
+    porProducto: crearPorProductoVacio(['angela.garcia@mg-consultores.com']),
+    copiaGerenciaPorProducto: crearPorProductoVacio(),
+    copiaGerencia: [],
     soloFijos: true,
   },
   'int-ext': {
     correos: [],
-    soloFijos: true,
-  },
-  'ingresos-seleccion': {
-    correos: [],
+    porProducto: crearPorProductoVacio(),
+    copiaGerenciaPorProducto: crearPorProductoVacio(),
+    copiaGerencia: [],
     soloFijos: true,
   },
   'obsequio-visitantes': {
     correos: [],
+    porProducto: crearPorProductoVacio(),
+    copiaGerenciaPorProducto: crearPorProductoVacio(),
+    copiaGerencia: [],
     soloFijos: true,
   },
   'solicitud-comunidad': {
     correos: [],
+    porProducto: crearPorProductoVacio(),
+    copiaGerenciaPorProducto: crearPorProductoVacio(),
+    copiaGerencia: [],
     soloFijos: true,
   },
 };
@@ -39,6 +57,49 @@ function normalizarTextoComp(raw) {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function obtenerGruposToProductoCorreo(producto) {
+  const norm = normalizarTextoComp(producto);
+  if (!norm) return [];
+  const grupos = [];
+  const add = (g) => {
+    if (!grupos.includes(g)) grupos.push(g);
+  };
+  if (norm.includes('ALSTROEMERIA')) add('alstroemeria');
+  if (norm.includes('CLAVEL')) add('clavel');
+  // Para Gypso, notificar (Para / TO) solo a Destinatarios (Sede MG)
+  if (norm.includes('ROSA') || norm.includes('BOUQUET') || norm.includes('GYPSO')) {
+    add('rosa-bouquet-gypso');
+  }
+  return grupos;
+}
+
+export function obtenerGruposCcProductoCorreo(producto) {
+  const norm = normalizarTextoComp(producto);
+  if (!norm) return [];
+  const grupos = [];
+  const add = (g) => {
+    if (!grupos.includes(g)) grupos.push(g);
+  };
+  if (norm.includes('ALSTROEMERIA')) add('alstroemeria');
+  if (norm.includes('CLAVEL')) add('clavel');
+  if (norm.includes('ROSA') || norm.includes('BOUQUET')) add('rosa-bouquet-gypso');
+  if (norm.includes('GYPSO')) {
+    // Gypso reporta copia a Gerencia de las dos sedes: HA y MG
+    add('alstroemeria');
+    add('rosa-bouquet-gypso');
+  }
+  return grupos;
+}
+
+export function obtenerGruposProductoCorreo(producto) {
+  return obtenerGruposToProductoCorreo(producto);
+}
+
+export function obtenerGrupoProductoCorreo(producto) {
+  const grupos = obtenerGruposToProductoCorreo(producto);
+  return grupos.length > 0 ? grupos[0] : null;
 }
 
 function esCargoAdministrador(cargoRaw) {
@@ -90,20 +151,92 @@ export function validarYLimpiarCorreos(rawInput) {
   return { correos, invalidos };
 }
 
+export function unirCopiaGerenciaPorProducto(mapa) {
+  const todos = [
+    ...(mapa?.alstroemeria || []),
+    ...(mapa?.clavel || []),
+    ...(mapa?.['rosa-bouquet-gypso'] || []),
+  ];
+  return validarYLimpiarCorreos(todos).correos;
+}
+
 export function normalizarConfigCorreoForm(raw, fallback) {
-  const base = fallback || { correos: [], soloFijos: true };
+  const base = fallback || {
+    correos: [],
+    porProducto: crearPorProductoVacio(),
+    copiaGerenciaPorProducto: crearPorProductoVacio(),
+    copiaGerencia: [],
+    soloFijos: true,
+  };
   if (!raw || typeof raw !== 'object') {
     return {
-      correos: [...base.correos],
+      correos: [...(base.correos || [])],
+      porProducto: {
+        alstroemeria: [...(base.porProducto?.alstroemeria || [])],
+        clavel: [...(base.porProducto?.clavel || [])],
+        'rosa-bouquet-gypso': [...(base.porProducto?.['rosa-bouquet-gypso'] || [])],
+      },
+      copiaGerenciaPorProducto: {
+        alstroemeria: [...(base.copiaGerenciaPorProducto?.alstroemeria || [])],
+        clavel: [...(base.copiaGerenciaPorProducto?.clavel || [])],
+        'rosa-bouquet-gypso': [...(base.copiaGerenciaPorProducto?.['rosa-bouquet-gypso'] || [])],
+      },
+      copiaGerencia: [...(base.copiaGerencia || [])],
       soloFijos: Boolean(base.soloFijos),
     };
   }
 
-  const hasArray = Array.isArray(raw.correos);
-  const { correos } = hasArray ? validarYLimpiarCorreos(raw.correos) : { correos: [...base.correos] };
+  const hasCorreos = Array.isArray(raw.correos);
+  const legacyCorreos = hasCorreos
+    ? validarYLimpiarCorreos(raw.correos).correos
+    : [...(base.correos || [])];
+
+  const tienePorProducto = Boolean(raw.porProducto && typeof raw.porProducto === 'object');
+  const seedLegacy = tienePorProducto ? [] : legacyCorreos;
+  const srcProd = tienePorProducto ? raw.porProducto : {};
+
+  const porProducto = {
+    alstroemeria: tienePorProducto
+      ? validarYLimpiarCorreos(srcProd.alstroemeria || []).correos
+      : [...seedLegacy],
+    clavel: tienePorProducto
+      ? validarYLimpiarCorreos(srcProd.clavel || []).correos
+      : [...seedLegacy],
+    'rosa-bouquet-gypso': tienePorProducto
+      ? validarYLimpiarCorreos(srcProd['rosa-bouquet-gypso'] || []).correos
+      : [...seedLegacy],
+  };
+
+  const legacyCopiaGerencia = Array.isArray(raw.copiaGerencia)
+    ? validarYLimpiarCorreos(raw.copiaGerencia).correos
+    : [...(base.copiaGerencia || [])];
+
+  const tieneCopiaPorProd = Boolean(
+    raw.copiaGerenciaPorProducto && typeof raw.copiaGerenciaPorProducto === 'object'
+  );
+  const srcCcProd = tieneCopiaPorProd ? raw.copiaGerenciaPorProducto : {};
+
+  const copiaGerenciaPorProducto = {
+    alstroemeria: tieneCopiaPorProd
+      ? validarYLimpiarCorreos(srcCcProd.alstroemeria || []).correos
+      : [...legacyCopiaGerencia],
+    clavel: tieneCopiaPorProd
+      ? validarYLimpiarCorreos(srcCcProd.clavel || []).correos
+      : [...legacyCopiaGerencia],
+    'rosa-bouquet-gypso': tieneCopiaPorProd
+      ? validarYLimpiarCorreos(srcCcProd['rosa-bouquet-gypso'] || []).correos
+      : [...legacyCopiaGerencia],
+  };
+
+  const copiaGerencia = tieneCopiaPorProd
+    ? unirCopiaGerenciaPorProducto(copiaGerenciaPorProducto)
+    : legacyCopiaGerencia;
 
   return {
-    correos,
+    correos: legacyCorreos,
+    porProducto,
+    copiaGerenciaPorProducto,
+    copiaGerencia,
     soloFijos: typeof raw.soloFijos === 'boolean' ? raw.soloFijos : Boolean(base.soloFijos),
   };
 }
@@ -119,11 +252,59 @@ export function mergeCorreosAutorizadosConDefaults(rawMap) {
 
 export function obtenerCorreosFijosFormDesdeMapa(formKey, rawMap) {
   const mapa = mergeCorreosAutorizadosConDefaults(rawMap);
-  const cfg = mapa[formKey] || { correos: [], soloFijos: true };
+  const cfg = mapa[formKey] || normalizarConfigCorreoForm(null, DEFAULT_CORREOS_AUTORIZADOS[formKey]);
   return {
     correos: cfg.correos || [],
+    porProducto: cfg.porProducto || crearPorProductoVacio(),
+    copiaGerenciaPorProducto: cfg.copiaGerenciaPorProducto || crearPorProductoVacio(),
+    copiaGerencia: cfg.copiaGerencia || [],
     soloFijos: Boolean(cfg.soloFijos),
     correosTexto: (cfg.correos || []).join(', '),
+    ccTexto: (cfg.copiaGerencia || []).join(', '),
+  };
+}
+
+function deduplicarCorreosLista(lista) {
+  const out = [];
+  const vistos = new Set();
+  for (const raw of lista || []) {
+    const c = String(raw || '').trim();
+    if (!c) continue;
+    const low = c.toLowerCase();
+    if (!vistos.has(low)) {
+      vistos.add(low);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+function obtenerCcCrudosPorGrupos(cfg, grupos) {
+  const tieneCopiaPorProd = Boolean(
+    cfg?.copiaGerenciaPorProducto && typeof cfg.copiaGerenciaPorProducto === 'object'
+  );
+  if (grupos.length > 0 && tieneCopiaPorProd) {
+    return deduplicarCorreosLista(grupos.flatMap((g) => cfg.copiaGerenciaPorProducto[g] || []));
+  }
+  return deduplicarCorreosLista(cfg?.copiaGerencia || []);
+}
+
+export function resolverDestinatariosDesdeConfig(cfg, producto) {
+  const gruposTo = obtenerGruposToProductoCorreo(producto);
+  const gruposCc = obtenerGruposCcProductoCorreo(producto);
+  const to = deduplicarCorreosLista(gruposTo.flatMap((g) => cfg?.porProducto?.[g] || []));
+  const toSet = new Set(to.map((c) => c.toLowerCase()));
+  const ccCrudos = obtenerCcCrudosPorGrupos(cfg, gruposCc);
+  const cc = ccCrudos.filter((c) => !toSet.has(c.toLowerCase()));
+  return {
+    grupo: gruposTo[0] || null,
+    grupos: gruposTo,
+    gruposCc,
+    to,
+    cc,
+    toTexto: to.join(', '),
+    ccTexto: cc.join(', '),
+    soloFijos: Boolean(cfg?.soloFijos),
   };
 }
 
@@ -146,6 +327,8 @@ export async function resolverCorreosFijosForm(formKey, sheetDataOpcional = null
 
   if (
     data &&
+    data.supportsCorreosPorProducto === true &&
+    data.supportsCopiaGerenciaPorProducto === true &&
     data.correosAutorizados &&
     typeof data.correosAutorizados === 'object' &&
     Object.keys(data.correosAutorizados).length > 0 &&
@@ -157,6 +340,43 @@ export async function resolverCorreosFijosForm(formKey, sheetDataOpcional = null
   }
 
   return obtenerCorreosFijosForm(formKey);
+}
+
+export async function resolverCorreosPorProductoForm(formKey, producto, sheetDataOpcional = null) {
+  const cfg = await resolverCorreosFijosForm(formKey, sheetDataOpcional);
+  return {
+    ...resolverDestinatariosDesdeConfig(cfg, producto),
+    cfg,
+  };
+}
+
+export function agruparItemsPorCorreoProducto(items, cfgForm, fallbackManual = '') {
+  const gruposMap = new Map();
+  for (const item of items || []) {
+    const dest = resolverDestinatariosDesdeConfig(cfgForm, item?.producto);
+    let toTexto = '';
+    if (cfgForm?.soloFijos && dest.toTexto) {
+      toTexto = dest.toTexto;
+    } else {
+      const notifItem = String(item?.notificado || '').trim();
+      const validItem = notifItem && notifItem.includes('@') ? validarYLimpiarCorreos(notifItem).correos.join(', ') : '';
+      toTexto = validItem || fallbackManual || dest.toTexto || '';
+    }
+    const toSet = new Set(validarYLimpiarCorreos(toTexto).correos);
+    const ccCrudos = obtenerCcCrudosPorGrupos(cfgForm, dest.gruposCc || []);
+    const ccLista = ccCrudos.filter((c) => !toSet.has(c.toLowerCase()));
+    const ccTexto = ccLista.join(', ');
+    const key = `${toTexto}|||${ccTexto}`;
+    if (!gruposMap.has(key)) {
+      gruposMap.set(key, {
+        to: toTexto,
+        cc: ccTexto,
+        items: [],
+      });
+    }
+    gruposMap.get(key).items.push(item);
+  }
+  return Array.from(gruposMap.values());
 }
 
 export default async function handler(req, res) {
@@ -196,12 +416,48 @@ export default async function handler(req, res) {
         // Validar explícitamente cada lista enviada para reportar correos inválidos
         for (const key of FORM_KEYS) {
           const item = body.correosAutorizados[key];
-          if (item && Array.isArray(item.correos)) {
+          if (!item || typeof item !== 'object') continue;
+          if (Array.isArray(item.correos)) {
             const { invalidos } = validarYLimpiarCorreos(item.correos);
             if (invalidos.length > 0) {
               return res.status(400).json({
                 success: false,
                 error: `Correo(s) inválido(s) en "${key}": ${invalidos.join(', ')}`,
+              });
+            }
+          }
+          if (item.porProducto && typeof item.porProducto === 'object') {
+            for (const grupo of PRODUCTO_CORREO_GRUPOS) {
+              if (Array.isArray(item.porProducto[grupo])) {
+                const { invalidos } = validarYLimpiarCorreos(item.porProducto[grupo]);
+                if (invalidos.length > 0) {
+                  return res.status(400).json({
+                    success: false,
+                    error: `Correo(s) inválido(s) en "${key} → ${grupo}": ${invalidos.join(', ')}`,
+                  });
+                }
+              }
+            }
+          }
+          if (item.copiaGerenciaPorProducto && typeof item.copiaGerenciaPorProducto === 'object') {
+            for (const grupo of PRODUCTO_CORREO_GRUPOS) {
+              if (Array.isArray(item.copiaGerenciaPorProducto[grupo])) {
+                const { invalidos } = validarYLimpiarCorreos(item.copiaGerenciaPorProducto[grupo]);
+                if (invalidos.length > 0) {
+                  return res.status(400).json({
+                    success: false,
+                    error: `Correo(s) inválido(s) en "Copia Gerencia (${key} → ${grupo})": ${invalidos.join(', ')}`,
+                  });
+                }
+              }
+            }
+          }
+          if (Array.isArray(item.copiaGerencia)) {
+            const { invalidos } = validarYLimpiarCorreos(item.copiaGerencia);
+            if (invalidos.length > 0) {
+              return res.status(400).json({
+                success: false,
+                error: `Correo(s) inválido(s) en "Copia Gerencia (${key})": ${invalidos.join(', ')}`,
               });
             }
           }
@@ -218,7 +474,10 @@ export default async function handler(req, res) {
       if (driveCfg.webhookUrl) {
         try {
           const sheetData = await callAppsScript(driveCfg.webhookUrl);
-          if (sheetData?.supportsCorreosAutorizados === true) {
+          if (
+            sheetData?.supportsCorreosPorProducto === true &&
+            sheetData?.supportsCopiaGerenciaPorProducto === true
+          ) {
             await callAppsScript(driveCfg.webhookUrl, {
               action: 'guardar_correos_autorizados',
               correosAutorizados: siguienteMapa,
@@ -252,7 +511,10 @@ export default async function handler(req, res) {
     if (driveCfg.webhookUrl) {
       try {
         const data = await callAppsScript(driveCfg.webhookUrl);
-        if (data?.supportsCorreosAutorizados === true) {
+        if (
+          data?.supportsCorreosPorProducto === true &&
+          data?.supportsCopiaGerenciaPorProducto === true
+        ) {
           sheetsSupported = true;
           needsAppsScriptUpdate = false;
           if (

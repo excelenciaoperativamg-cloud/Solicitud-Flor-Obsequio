@@ -30,7 +30,11 @@ import {
   retryEmailEspecialesPersonalApi,
   notifyRespuestaEspecialPersonalApi,
 } from '../services/apiClient';
-import { formatearCorreosFijos, parsearCorreosTexto } from '../utils/correosAutorizados';
+import {
+  GRUPOS_PRODUCTO_CORREO_META,
+  parsearCorreosTexto,
+  resolverDestinatariosPorProductos,
+} from '../utils/correosAutorizados';
 import {
   getTodayString,
   formatDateSpanish,
@@ -214,23 +218,15 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const verTodosRegistros = puedeVerTodosRegistrosEspecialesPersonal(sesion);
   const puedeEditarEstado = puedeEditarEstadoEspecialesPersonal(sesion);
 
-  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
-  const correoNotificadoDefecto = correosFijosTexto || CORREO_NOTIFICADO_FIJO_EP;
-  const correosSonFijos =
-    correosFijosConfig?.soloFijos !== false && Boolean(correoNotificadoDefecto);
-  const [correoNotificadoManual, setCorreoNotificadoManual] = useState(
-    () => correoNotificadoDefecto
+  const algunGrupoCorreosConfigurado = useMemo(
+    () =>
+      GRUPOS_PRODUCTO_CORREO_META.some(
+        (g) => (correosFijosConfig?.porProducto?.[g.key] || []).length > 0
+      ),
+    [correosFijosConfig]
   );
+  const [correoNotificadoManual, setCorreoNotificadoManual] = useState('');
   const editadoNotificadoManualRef = useRef(false);
-
-  useEffect(() => {
-    if (correosSonFijos) {
-      editadoNotificadoManualRef.current = false;
-      setCorreoNotificadoManual(correoNotificadoDefecto);
-    } else if (!editadoNotificadoManualRef.current && correoNotificadoDefecto) {
-      setCorreoNotificadoManual(correoNotificadoDefecto);
-    }
-  }, [correosSonFijos, correoNotificadoDefecto]);
 
   // Cédula manual de respaldo solo si el Maestro aún no tiene cédula cargada para la sesión
   const [cedulaManual, setCedulaManual] = useState('');
@@ -313,9 +309,13 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
         usuarioCargo: sesion.cargo || '',
       });
       if (res.sent) {
+        const destResp = resolverDestinatariosPorProductos(correosFijosConfig, [s.producto]);
+        const ccShown = [s.notificado || destResp.toTexto, destResp.ccTexto]
+          .filter(Boolean)
+          .join(', ');
         setFeedbackEstado({
           type: 'success',
-          text: `Respuesta enviada a ${s.correoConfirmacion} (CC: ${s.notificado || correoNotificadoDefecto}) para ${s.id}.`,
+          text: `Respuesta enviada a ${s.correoConfirmacion}${ccShown ? ` (CC: ${ccShown})` : ''} para ${s.id}.`,
         });
       } else {
         setFeedbackEstado({
@@ -446,6 +446,24 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     () => PRODUCTOS_EP.filter((p) => Object.prototype.hasOwnProperty.call(productosCantidades, p)),
     [productosCantidades]
   );
+
+  const destinosPorProducto = useMemo(
+    () => resolverDestinatariosPorProductos(correosFijosConfig, productosSeleccionadosOrdenados),
+    [correosFijosConfig, productosSeleccionadosOrdenados]
+  );
+  const correoNotificadoDefecto = destinosPorProducto.toTexto;
+  const correosGerenciaCcTexto = destinosPorProducto.ccTexto;
+  const correosSonFijos =
+    destinosPorProducto.todosTienenDestinatario && correosFijosConfig?.soloFijos !== false;
+
+  useEffect(() => {
+    if (correosSonFijos) {
+      editadoNotificadoManualRef.current = false;
+      setCorreoNotificadoManual(correoNotificadoDefecto);
+    } else if (!editadoNotificadoManualRef.current) {
+      setCorreoNotificadoManual(correoNotificadoDefecto);
+    }
+  }, [correosSonFijos, correoNotificadoDefecto]);
 
   const productosConColorSeleccionados = useMemo(
     () => productosSeleccionadosOrdenados.filter((p) => productoRequiereColorEP(p)),
@@ -737,7 +755,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setFechaEntrega(fechaMinimaEntrega);
     setCorreoConfirmacion('');
     editadoNotificadoManualRef.current = false;
-    setCorreoNotificadoManual(correoNotificadoDefecto);
+    setCorreoNotificadoManual('');
     setErrores({});
   };
 
@@ -801,6 +819,11 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       const semanaStr = String(semanaCalculada);
 
       const listaSolicitudes: EspecialPersonal[] = productosSeleccionadosOrdenados.map((prod, idx) => {
+        const destProd = resolverDestinatariosPorProductos(correosFijosConfig, [prod]);
+        const notificadoItem =
+          destProd.toTexto && correosFijosConfig?.soloFijos !== false
+            ? destProd.toTexto
+            : correoNotificadoFinal || destProd.toTexto || CORREO_NOTIFICADO_FIJO_EP;
         const colorProd = productoRequiereColorEP(prod)
           ? getColoresFinalesProducto(prod).slice(0, MAX_COLORES_POR_PRODUCTO_EP).join(', ')
           : '';
@@ -822,7 +845,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
           correoConfirmacion: correoPersonal,
           observacion: '',
           fotoCarta: '',
-          notificado: correoNotificadoFinal,
+          notificado: notificadoItem,
           estado: ESTADO_INICIAL_EP,
           creadoEn: Date.now() + idx,
         };
@@ -870,7 +893,9 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     setReintentandoCorreo(true);
     try {
       const correoDestino =
-        emailResultado?.to || solicitudesExitosas[0]?.notificado || correoNotificadoDefecto;
+        emailResultado?.to ||
+        solicitudesExitosas[0]?.notificado ||
+        CORREO_NOTIFICADO_FIJO_EP;
       const resMail = await retryEmailEspecialesPersonalApi(
         solicitudesExitosas,
         correoDestino
@@ -1026,7 +1051,13 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                   <div className="min-w-0 flex-1">
                     {emailResultado.sent ? (
                       <span>
-                        Notificación enviada a <strong className="break-all">{emailResultado.to}</strong>.
+                        Notificación enviada a <strong className="break-all">{emailResultado.to}</strong>
+                        {emailResultado.cc ? (
+                          <>
+                            {' '}(CC Gerencia: <strong className="break-all">{emailResultado.cc}</strong>)
+                          </>
+                        ) : null}
+                        .
                       </span>
                     ) : (
                       <span>
@@ -2099,13 +2130,45 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               </label>
 
               {correosSonFijos ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#0a2958] break-all">
-                    {correoNotificadoDefecto}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1.5">
+                  {destinosPorProducto.grupos.length > 1 ? (
+                    <div className="space-y-1">
+                      {destinosPorProducto.grupos.map((g) => (
+                        <div key={g.grupo} className="text-xs text-[#0a2958] break-all">
+                          <span className="font-bold">
+                            {g.productos.join(', ')}
+                            {g.sedeLabel ? ` (${g.sedeLabel})` : ''}:
+                          </span>{' '}
+                          <span className="font-extrabold">{g.to.join(', ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="block text-xs font-extrabold text-[#0a2958] break-all">
+                      Para: {correoNotificadoDefecto}
+                    </span>
+                  )}
+                  {correosGerenciaCcTexto && (
+                    <span className="block text-[11px] font-bold text-slate-700 break-all">
+                      CC (Gerencia): {correosGerenciaCcTexto}
+                    </span>
+                  )}
+                  <span className="block text-[11px] text-slate-500 font-medium">
+                    Destinatarios fijos según el producto seleccionado para aprobación y respuesta.
                   </span>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    Destinatario fijo configurado en Correos Autorizados para aprobación y respuesta.
+                </div>
+              ) : correosFijosConfig?.soloFijos !== false &&
+                productosSeleccionadosOrdenados.length === 0 &&
+                algunGrupoCorreosConfigurado ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
+                  <span className="block text-xs font-semibold text-slate-600">
+                    Seleccione uno o más productos para asignar automáticamente sus destinatarios autorizados.
                   </span>
+                  {correosGerenciaCcTexto && (
+                    <span className="block text-[11px] font-bold text-[#0a2958] break-all">
+                      CC (Gerencia): {correosGerenciaCcTexto}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div>
@@ -2129,6 +2192,11 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                         : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
                     }`}
                   />
+                  {correosGerenciaCcTexto && (
+                    <p className="text-[11px] font-bold text-[#0a2958] mt-1">
+                      Copia (CC) automática a Gerencia: {correosGerenciaCcTexto}
+                    </p>
+                  )}
                   <p className="text-[11px] text-slate-500 mt-1">
                     Puede ingresar uno o varios correos separados por coma (,).
                   </p>
@@ -2400,7 +2468,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               ) : (
                 solicitudesFiltradas.map((s, idx) => {
                   const estadoMostrar = s.estado || ESTADO_INICIAL_EP;
-                  const notificadoMostrar = s.notificado || correoNotificadoDefecto;
+                  const notificadoMostrar = s.notificado || CORREO_NOTIFICADO_FIJO_EP;
                   return (
                     <tr key={`${s.id}-${s.cedula}-${idx}`} className="hover:bg-slate-50/80">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#0a2958] whitespace-nowrap">

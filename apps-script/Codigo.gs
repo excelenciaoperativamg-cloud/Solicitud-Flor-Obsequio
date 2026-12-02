@@ -400,9 +400,10 @@ function leerSolicitudesIntExt(ss) {
     var sedeVal = String(cel(["SEDE"]) || "").trim();
     if (!sedeVal && prodVal) {
       var prodLow = prodVal.toLowerCase();
-      if (prodLow.indexOf("alstroemeria") !== -1) sedeVal = "HA";
+      if (prodLow.indexOf("gypso") !== -1) sedeVal = "MG, HA";
+      else if (prodLow.indexOf("alstroemeria") !== -1) sedeVal = "HA";
       else if (prodLow.indexOf("clavel") !== -1) sedeVal = "SC";
-      else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1 || prodLow.indexOf("gypso") !== -1) sedeVal = "MG";
+      else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1) sedeVal = "MG";
     }
     out.push({
       id: id,
@@ -539,76 +540,6 @@ function leerSolicitudesComunidad(ss) {
   return out;
 }
 
-function obtenerHojaIngresosPersonal(ss, crear) {
-  var sheet = buscarHojaPorNombre(ss, ["Ingresos Personal"]);
-  if (sheet) return sheet;
-  var legacy = buscarHojaPorNombre(ss, ["Ingresos Selección", "Ingresos Seleccion"]);
-  if (legacy) {
-    try { legacy.setName("Ingresos Personal"); } catch (e) {}
-    return legacy;
-  }
-  if (crear) return ss.insertSheet("Ingresos Personal");
-  return null;
-}
-
-function leerIngresosSeleccion(ss) {
-  var sheet = obtenerHojaIngresosPersonal(ss, false);
-  if (!sheet) return [];
-  var values = sheet.getDataRange().getValues();
-  if (!values || values.length < 2) return [];
-  var headers = values[0];
-  var out = [];
-  for (var r = 1; r < values.length; r++) {
-    var row = values[r];
-    function cel(exactos, pistas) {
-      var i = indiceColumnaExactoOPista(headers, exactos, pistas || []);
-      return i >= 0 ? row[i] : "";
-    }
-    var id = String(cel(["ID", "ID."], []) || row[0] || "").trim();
-    if (!id) continue;
-    var fechaSolicitud = cel(["FECHA SOLICITUD", "FECHA DE SOLICITUD", "FECHA"], ["FECHA SOLICITUD"]);
-    if (fechaSolicitud instanceof Date) {
-      fechaSolicitud = Utilities.formatDate(fechaSolicitud, Session.getScriptTimeZone(), "yyyy-MM-dd");
-    }
-    var fechaEntrega = cel(["FECHA ENTREGA", "FECHA DE ENTREGA", "ENTREGA"], ["FECHA ENTREGA", "ENTREGA"]);
-    if (fechaEntrega instanceof Date) {
-      fechaEntrega = Utilities.formatDate(fechaEntrega, Session.getScriptTimeZone(), "yyyy-MM-dd");
-    }
-    var horaEntrega = cel(["HORA ENTREGA", "HORA DE ENTREGA", "HORA"], ["HORA"]);
-    if (horaEntrega instanceof Date) {
-      horaEntrega = Utilities.formatDate(horaEntrega, Session.getScriptTimeZone(), "HH:mm");
-    }
-    var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
-    var cantidadNum = Number(cantidadRaw);
-    if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-    var rawEstadoCol = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
-    var rawNotifCol = String(cel(["NOTIFICADO"], ["NOTIFICAD"]) || "").trim();
-    var estadoCanon = normalizarEstadoSolicitudGeneral_(rawEstadoCol, "");
-    var estadoVal = estadoCanon || "Pendiente Aprobación";
-    var notificadoVal = (rawNotifCol && !normalizarEstadoSolicitudGeneral_(rawNotifCol, ""))
-      ? rawNotifCol
-      : ((!estadoCanon && rawEstadoCol) ? rawEstadoCol : "Registrada");
-    out.push({
-      id: id,
-      fechaSolicitud: String(fechaSolicitud || ""),
-      codigo: String(cel(["CÓDIGO", "CODIGO", "ID RH"], ["CÓDIGO", "CODIGO"]) || ""),
-      nombre: String(cel(["NOMBRE"], ["NOMBRE"]) || ""),
-      sede: String(cel(["SEDE"], ["SEDE"]) || ""),
-      producto: String(cel(["PRODUCTO"], ["PRODUCTO"]) || ""),
-      cantidad: cantidadNum,
-      motivo: String(cel(["MOTIVO"], ["MOTIVO"]) || "Ingresos"),
-      semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
-      fechaEntrega: String(fechaEntrega || ""),
-      horaEntrega: String(horaEntrega || ""),
-      observacion: String(cel(["OBSERVACIÓN", "OBSERVACION", "OBSERVACIONES"], ["OBSERVACI"]) || ""),
-      notificado: notificadoVal,
-      estado: estadoVal,
-      creadoEn: new Date().getTime()
-    });
-  }
-  return out;
-}
-
 function leerObsequioVisitantes(ss) {
   var sheet = buscarHojaPorNombre(ss, ["Obsequio Visitantes", "Obsequio Visitante"]);
   if (!sheet) return [];
@@ -731,7 +662,7 @@ function escapeHtml(texto) {
 var MG_LOGO_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAHwAAABMBAMAAABdSs4gAAAALVBMVEX+/v7839/6zs/3ra/1jZDybXDwXWHvTVLtPUHsMDX2nqDrHCLzfYD5vsDqFhv7BYRRAAAFq0lEQVRYw9VX7U+bVRQ/9yltY92SluEmIzFlbCGTZCkTXYC4tEO2MZOljKzYEQmbDFbwQ7fRQl1iMDL1Bj84KPR59mhSR5aJfNl4sT7WD5j4xfjFvwGGM9E/wvv2vLW1Lf3mSdrc557zO+fc83JfAEyq74hMYzk1nbjUDIUkdV29heVMJnHttBdK0aGIomoKJ22q3Q5+nKLTmPxUJXmuBPotlbExF1OVAQvvaErXy5V/6S8Aoz5FVmykThlOnlC5VkGyomYCdvh3GhfACleDKV7wXhEwzuNyyzb7hzVsM02/ZPUu49WpFGbhY2pg04J2MC4u8F9WwjRqImhYNiVk4v91E76q6E5RKSbHPnPExTWDpWP5f84IjUfj3tpjR+e+gQP2CWwOb+vwTlOpqtLMmhQYMoF5wsgbGuScnjRjSl2+dvpYS8egqgdIWVbYYshP++zS24Q3bi4kzOEu8SkrE2I9R6OWVXLK9Qhjx4VCRdkwfGemRKKYQ1EuIuvxzH1r8BpUPi9nuLGUcOdra5Hfs+SP0LaF1yom1SxLuqhn/qVTnWb1fcFWopO8SpQ4/XDKvBwe2st4VdQoS6m9R13CpUX60ajxyIftcI9mZvmTgv4S03+yUESwRjNltwDwm5EQ5Y8C1hpmfS96Wuo6n7L1ACO3Ebt0EUvLJHqsOxJqCRXKOHinEEMPilg9PqhIMd4IWA1Wli1B3Xrs/DXB3aKNl2tCg1PUU7o2uEfU3UJt8IOith/UBteLa7ZGON8feWfUBCfeY2XEnHnHTtnyzvPQmXDpb03La8YvHy8P56eNCXfQBsbmb6Q8HBdaL9jLK8B5zZsuOqzHBa4A1zfBWdO6hmW+58uVrRO4jG1lc9Duu1oeHuU+mkUracJ3cVyVh7/LQ/eTZe36Scu8t0SlFHWyE0JeslhXGWnVRB4aRaDNXKwQ6upaWUnxNZSHu1jkFDVQxInhKkLnEZEqlprkay8PR6JE1outc0Z5OMscLrXZTXLF5SMPbaLqs0V6q1k7vzgQFRtF1uX/CIqNWJXhEjt9rJq8Uyf5UV5weDdUVTYArwrraqgAzS9OleDi5kEq17zbwAm93SvCadfw1s7ol3jpgiIaHleKPDmojM1FSzzyeX0tj7HeL9VYhyFsuJonemizyYr+aohXhDs1sTXwOznGpm12Y664eg627LHiVilrocpokOYNFDYuuOxFcqMKNM0ytj1lRCyqRLOXkI4xXwTalSrRAi+bhkkCltqrRpMXYkw1nwH0Rqjf3Ksk9GZK1ZeQz4wG9gVmCeiK0IdEJnOzp3nfYO4C8jX79uf1/4OOsUWhKsOCjFGSfKShNb/kpQ+gfL9NzDVSePNuzQQJYIYaO5PJApATrG5PUh9djpMz8eHx5zZhd7zPazf744Uw2cPyBIhyF8lwPgxHNl074CEzQ35oZ47pzrlHVr3iA7GBZx2IPvdYnA0JpRagM/1ymEnQk9yjfuoYGLrr2XPchlHXFSWJYlvem098qTSK+UHao4Jtb+wQF5ijywmIzDUFAfkA0ffM2feH6//6fqvpnPMrWHb1x3rdi53hyeSRO2uvLxLDv9PXV5QZGqLDpVXfYrppGxy73HoC3L9swFhT2DkLCdfIKrT5Hc+i0N3cNrpL2NLHASoXJZocZAj3Gzvimy/FkUSYnxP+HHJe34Bxh+yMw30XCV2nF60PwupMMjtMgg4nw2T3n57P0jVsE+vOL9o3Pf9Q63A5CAPvQWOIwKGp45njZ9dIH5wKeJ4OQncAeeueEsypYLMzfbUvTjJ6NuuDnKSh5zCcuEcW7noR3T05hYkj43WxQy+mt9zxtUjD1nDwFji3oqHBMEhjOZR5LQwHdobrkz+gHIzCKJoAz8xEC1H9JOmXYv3oBvS67sD50K91wcNJuPgR9AK6MIdIZaHpEIy2kgx8cIYOP/wXnOThU4KdLesAAAAASUVORK5CYII=";
 
 function parsearCorreosDestino(raw) {
-  var partes = String(raw || "").split(/[,;]+/);
+  var partes = String(raw || "").split(/[,;|\n]+/);
   var validos = [];
   var vistos = {};
   var invalidos = [];
@@ -755,10 +686,30 @@ function parsearCorreosDestino(raw) {
   };
 }
 
+function filtrarCcSinDuplicados_(ccRaw, toValidos) {
+  var parsedCc = parsearCorreosDestino(ccRaw || "");
+  var toSet = {};
+  var listaTo = Array.isArray(toValidos) ? toValidos : [];
+  for (var i = 0; i < listaTo.length; i++) {
+    toSet[String(listaTo[i] || "").trim().toLowerCase()] = true;
+  }
+  var filtrados = [];
+  for (var j = 0; j < parsedCc.validos.length; j++) {
+    var correo = parsedCc.validos[j];
+    if (!toSet[correo.toLowerCase()]) {
+      filtrados.push(correo);
+    }
+  }
+  return {
+    validos: filtrados,
+    texto: filtrados.join(", ")
+  };
+}
+
 /**
  * Envía un correo corporativo HTML con toda la información de la solicitud Especiales Empresa.
  */
-function enviarCorreoNotificacionIntExt(ss, correoDestino, items) {
+function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
   var parsedCorreos = parsearCorreosDestino(correoDestino);
   if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
     return {
@@ -770,6 +721,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items) {
   }
   var emailTo = parsedCorreos.validos.join(",");
   var emailDisplay = parsedCorreos.texto;
+  var ccParsed = filtrarCcSinDuplicados_(ccDestino, parsedCorreos.validos);
 
   var lista = (items && items.length) ? items : [];
   if (lista.length === 0) {
@@ -803,9 +755,10 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items) {
   var sedeTexto = String(primera.sede || "").trim();
   if (!sedeTexto) {
     var pMailLow = String(primera.producto || "").toLowerCase();
-    if (pMailLow.indexOf("alstroemeria") !== -1) sedeTexto = "HA";
+    if (pMailLow.indexOf("gypso") !== -1) sedeTexto = "MG, HA";
+    else if (pMailLow.indexOf("alstroemeria") !== -1) sedeTexto = "HA";
     else if (pMailLow.indexOf("clavel") !== -1) sedeTexto = "SC";
-    else if (pMailLow.indexOf("rosa") !== -1 || pMailLow.indexOf("bouquet") !== -1 || pMailLow.indexOf("gypso") !== -1) sedeTexto = "MG";
+    else if (pMailLow.indexOf("rosa") !== -1 || pMailLow.indexOf("bouquet") !== -1) sedeTexto = "MG";
   }
   var semanaTexto = primera.semana ? ("Semana " + primera.semana) : "—";
   var obsTexto = String(primera.observacion || "").trim();
@@ -983,22 +936,25 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items) {
       htmlBody: htmlBody,
       name: "Notificaciones Flor de Obsequio"
     };
+    if (ccParsed.validos.length > 0) {
+      mailPayload.cc = ccParsed.validos.join(",");
+    }
     if (tieneLogo) {
       mailPayload.inlineImages = inlineImagesObj;
     }
     MailApp.sendEmail(mailPayload);
     var quotaRemaining = null;
     try { quotaRemaining = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-    return { emailSent: true, to: emailDisplay, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
+    return { emailSent: true, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
   } catch (mailErr) {
-    return { emailSent: false, to: emailDisplay, senderEmail: senderEmail, emailError: String(mailErr) };
+    return { emailSent: false, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, emailError: String(mailErr) };
   }
 }
 
 /**
  * Envía un correo corporativo HTML con toda la información de la solicitud Especiales Personal.
  */
-function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre, correoConfirmacionParam) {
+function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre, correoConfirmacionParam, ccDestino) {
   var DESTINO_FIJO = "angela.garcia@mg-consultores.com";
   var parsedCorreos = parsearCorreosDestino(correoDestino || DESTINO_FIJO);
   if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
@@ -1006,6 +962,7 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
   }
   var emailTo = parsedCorreos.validos.join(",");
   var emailDisplay = parsedCorreos.texto;
+  var ccParsed = filtrarCcSinDuplicados_(ccDestino, parsedCorreos.validos);
 
   var lista = (items && items.length) ? items : [];
   if (lista.length === 0) {
@@ -1235,6 +1192,9 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
       htmlBody: htmlBody,
       name: "Notificaciones Flor de Obsequio"
     };
+    if (ccParsed.validos.length > 0) {
+      mailPayload.cc = ccParsed.validos.join(",");
+    }
     if (correoConfTexto && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoConfTexto)) {
       mailPayload.replyTo = correoConfTexto;
     }
@@ -1247,16 +1207,16 @@ function enviarCorreoNotificacionEspecialPersonal(ss, correoDestino, items, foto
     MailApp.sendEmail(mailPayload);
     var quotaRemaining = null;
     try { quotaRemaining = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-    return { emailSent: true, to: emailDisplay, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
+    return { emailSent: true, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
   } catch (mailErr) {
-    return { emailSent: false, to: emailDisplay, senderEmail: senderEmail, emailError: String(mailErr) };
+    return { emailSent: false, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, emailError: String(mailErr) };
   }
 }
 
 /**
  * Envía un correo corporativo HTML con toda la información de la Solicitud Comunidad.
  */
-function enviarCorreoNotificacionSolicitudComunidad(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre) {
+function enviarCorreoNotificacionSolicitudComunidad(ss, correoDestino, items, fotoBase64, fotoMime, fotoNombre, ccDestino) {
   var parsedCorreos = parsearCorreosDestino(correoDestino);
   if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
     return {
@@ -1268,6 +1228,7 @@ function enviarCorreoNotificacionSolicitudComunidad(ss, correoDestino, items, fo
   }
   var emailTo = parsedCorreos.validos.join(",");
   var emailDisplay = parsedCorreos.texto;
+  var ccParsed = filtrarCcSinDuplicados_(ccDestino, parsedCorreos.validos);
 
   var lista = (items && items.length) ? items : [];
   if (lista.length === 0) {
@@ -1491,6 +1452,9 @@ function enviarCorreoNotificacionSolicitudComunidad(ss, correoDestino, items, fo
       htmlBody: htmlBody,
       name: "Notificaciones Flor de Obsequio"
     };
+    if (ccParsed.validos.length > 0) {
+      mailPayload.cc = ccParsed.validos.join(",");
+    }
     if (tieneLogo) {
       mailPayload.inlineImages = inlineImagesObj;
     }
@@ -1500,13 +1464,13 @@ function enviarCorreoNotificacionSolicitudComunidad(ss, correoDestino, items, fo
     MailApp.sendEmail(mailPayload);
     var quotaRemaining = null;
     try { quotaRemaining = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-    return { emailSent: true, to: emailDisplay, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
+    return { emailSent: true, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
   } catch (mailErr) {
-    return { emailSent: false, to: emailDisplay, senderEmail: senderEmail, emailError: String(mailErr) };
+    return { emailSent: false, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, emailError: String(mailErr) };
   }
 }
 
-function enviarCorreoNotificacionIngresosSeleccion(ss, correoDestino, items) {
+function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items, ccDestino) {
   var parsedCorreos = parsearCorreosDestino(correoDestino);
   if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
     return {
@@ -1518,227 +1482,7 @@ function enviarCorreoNotificacionIngresosSeleccion(ss, correoDestino, items) {
   }
   var emailTo = parsedCorreos.validos.join(",");
   var emailDisplay = parsedCorreos.texto;
-
-  var lista = (items && items.length) ? items : [];
-  if (lista.length === 0) {
-    return { emailSent: false, emailError: "No hay datos de solicitud para notificar." };
-  }
-
-  var primera = lista[0];
-  var ids = [];
-  var totalRamos = 0;
-  var filasHtml = "";
-  var filasTexto = "";
-
-  for (var i = 0; i < lista.length; i++) {
-    var it = lista[i];
-    var cant = Number(it.cantidad) || 1;
-    totalRamos += cant;
-    ids.push(String(it.id || ""));
-    var bgFila = (i % 2 === 0) ? "#ffffff" : "#f8fafc";
-
-    filasHtml +=
-      "<tr style=\"background-color:" + bgFila + ";\">" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#0a2958;white-space:nowrap;\">" + escapeHtml(it.id) + "</td>" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#1e293b;\">" + escapeHtml(it.producto) + "</td>" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:13px;font-weight:700;color:#0a2958;text-align:right;white-space:nowrap;\">" + cant + " ramos</td>" +
-      "</tr>";
-
-    filasTexto += "  - " + String(it.id || "") + " | " + String(it.producto || "") + ": " + cant + " ramos\n";
-  }
-
-  var idsTexto = ids.join(", ");
-  var semanaTexto = primera.semana ? ("Semana " + primera.semana) : "—";
-  var obsTexto = String(primera.observacion || "").trim();
-  var notificadoTexto = String(primera.notificado || emailDisplay).trim();
-  var motivoTexto = String(primera.motivo || "Ingresos").trim();
-
-  var inlineImagesObj = {};
-  var tieneLogo = false;
-  try {
-    var logoBytes = Utilities.base64Decode(MG_LOGO_BASE64);
-    inlineImagesObj.logoMg = Utilities.newBlob(logoBytes, "image/png", "logo-mg.png");
-    tieneLogo = true;
-  } catch (logoErr) {
-    tieneLogo = false;
-  }
-
-  var logoHeaderHtml = tieneLogo
-    ? "<div style=\"display:inline-block;background-color:#ffffff;padding:6px 10px;border-radius:8px;border-bottom:3px solid #E60000;\">" +
-        "<img src=\"cid:logoMg\" alt=\"MG Consultores S.A.S.\" width=\"74\" height=\"45\" style=\"display:block;border:0;width:74px;height:auto;\" />" +
-      "</div>"
-    : "<div style=\"display:inline-block;background-color:#ffffff;color:#0a2958;font-weight:800;font-size:13px;padding:6px 10px;border-radius:6px;border-bottom:3px solid #E60000;letter-spacing:0.5px;\">MG</div>";
-
-  var asunto = "Flor de Obsequio - Ingresos Personal: " + idsTexto + " (Sede " + String(primera.sede || "") + ")";
-
-  var textBody =
-    "MG CONSULTORES S.A.S. - FLOR DE OBSEQUIO\n" +
-    "NUEVA SOLICITUD: INGRESOS PERSONAL\n" +
-    "==================================================\n" +
-    "Id(s): " + idsTexto + "\n" +
-    "Fecha de Solicitud: " + String(primera.fechaSolicitud || "") + "\n" +
-    "Registrado por: " + String(primera.nombre || "") + " (" + String(primera.codigo || "") + ")\n" +
-    "Sede: " + String(primera.sede || "") + "\n" +
-    "Motivo: " + motivoTexto + "\n" +
-    "Semana: " + semanaTexto + "\n" +
-    "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\n" +
-    "Hora de Entrega: " + String(primera.horaEntrega || "—") + "\n" +
-    "Notificado a: " + notificadoTexto + "\n" +
-    "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\n\n" +
-    "PRODUCTOS SOLICITADOS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\n" +
-    filasTexto + "\n" +
-    "Sistema Flor de Obsequio • Notificación automática.\n";
-
-  var htmlBody =
-    "<!DOCTYPE html>" +
-    "<html lang=\"es\">" +
-    "<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"></head>" +
-    "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;\">" +
-      "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color:#f1f5f9;padding:24px 12px;\">" +
-        "<tr><td align=\"center\">" +
-          "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:620px;background-color:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;\">" +
-            "<tr><td style=\"height:5px;background-color:#E60000;font-size:0;line-height:0;\">&nbsp;</td></tr>" +
-            "<tr><td style=\"background-color:#0a2958;padding:24px 28px;color:#ffffff;\">" +
-              "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\">" +
-                "<tr>" +
-                  "<td style=\"vertical-align:top;\">" +
-                    "<div style=\"font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fca5a5;margin-bottom:6px;\">MG CONSULTORES S.A.S. &bull; FLOR DE OBSEQUIO</div>" +
-                    "<div style=\"font-size:21px;font-weight:800;line-height:1.25;color:#ffffff;\">Nueva Solicitud: Ingresos Personal</div>" +
-                    "<div style=\"font-size:13px;color:#cbd5e1;margin-top:4px;\">Notificación corporativa automática de registro y entrega</div>" +
-                  "</td>" +
-                  "<td align=\"right\" style=\"vertical-align:top;padding-left:12px;\">" +
-                    logoHeaderHtml +
-                  "</td>" +
-                "</tr>" +
-              "</table>" +
-            "</td></tr>" +
-
-            "<tr><td style=\"background-color:#f8fafc;border-bottom:1px solid #e2e8f0;padding:16px 28px;\">" +
-              "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\">" +
-                "<tr>" +
-                  "<td width=\"38%\" style=\"vertical-align:top;padding-right:8px;\">" +
-                    "<div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;\">Id(s) de Registro</div>" +
-                    "<div style=\"font-family:'Courier New',monospace;font-size:13px;font-weight:800;color:#0a2958;margin-top:3px;word-break:break-word;\">" + escapeHtml(idsTexto) + "</div>" +
-                  "</td>" +
-                  "<td width=\"31%\" style=\"vertical-align:top;padding:0 8px;border-left:1px solid #e2e8f0;\">" +
-                    "<div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;\">Semana Programada</div>" +
-                    "<div style=\"font-size:14px;font-weight:800;color:#E60000;margin-top:3px;\">" + escapeHtml(semanaTexto) + "</div>" +
-                  "</td>" +
-                  "<td width=\"31%\" style=\"vertical-align:top;padding-left:12px;border-left:1px solid #e2e8f0;\">" +
-                    "<div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;\">Total Solicitado</div>" +
-                    "<div style=\"font-family:'Courier New',monospace;font-size:14px;font-weight:800;color:#0a2958;margin-top:3px;\">" + totalRamos + " ramos</div>" +
-                  "</td>" +
-                "</tr>" +
-              "</table>" +
-            "</td></tr>" +
-
-            "<tr><td style=\"padding:24px 28px 8px 28px;\">" +
-              "<div style=\"font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#0a2958;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-bottom:12px;\">Información General de la Solicitud</div>" +
-              "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"font-size:13px;\">" +
-                "<tr>" +
-                  "<td width=\"40%\" style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Fecha de Solicitud</td>" +
-                  "<td width=\"60%\" style=\"padding:7px 0;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.fechaSolicitud || "—") + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Fecha de Entrega</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.fechaEntrega || "—") + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Hora de Entrega</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.horaEntrega || "—") + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Registrado por</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.nombre || "") + " (" + escapeHtml(primera.codigo || "") + ")</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Sede</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.sede || "—") + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(motivoTexto) + "</td>" +
-                "</tr>" +
-                "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;\">Notificado</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#047857;text-align:right;word-break:break-word;\">" + escapeHtml(notificadoTexto) + "</td>" +
-                "</tr>" +
-              "</table>" +
-            "</td></tr>" +
-
-            "<tr><td style=\"padding:18px 28px 8px 28px;\">" +
-              "<div style=\"font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#0a2958;margin-bottom:10px;\">Detalle de Productos Solicitados</div>" +
-              "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;border-collapse:collapse;\">" +
-                "<thead>" +
-                  "<tr style=\"background-color:#0a2958;color:#ffffff;\">" +
-                    "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Id</th>" +
-                    "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Producto</th>" +
-                    "<th align=\"right\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Cantidad</th>" +
-                  "</tr>" +
-                "</thead>" +
-                "<tbody>" + filasHtml + "</tbody>" +
-                "<tfoot>" +
-                  "<tr style=\"background-color:#f1f5f9;\">" +
-                    "<td colspan=\"2\" style=\"padding:10px 12px;font-size:12px;font-weight:800;color:#0a2958;\">Total general (" + lista.length + (lista.length === 1 ? " producto" : " productos") + ")</td>" +
-                    "<td style=\"padding:10px 12px;font-family:'Courier New',monospace;font-size:13px;font-weight:800;color:#E60000;text-align:right;\">" + totalRamos + " ramos</td>" +
-                  "</tr>" +
-                "</tfoot>" +
-              "</table>" +
-            "</td></tr>" +
-
-            "<tr><td style=\"padding:16px 28px 20px 28px;\">" +
-              "<div style=\"background-color:#f8fafc;border-left:4px solid #0a2958;border-radius:6px;padding:12px 14px;\">" +
-                "<div style=\"font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;margin-bottom:4px;\">Observación</div>" +
-                "<div style=\"font-size:13px;line-height:1.5;color:" + (obsTexto ? "#1e293b" : "#64748b") + ";font-style:" + (obsTexto ? "normal" : "italic") + ";\">" +
-                  escapeHtml(obsTexto || "Sin observaciones adicionales.") +
-                "</div>" +
-              "</div>" +
-            "</td></tr>" +
-
-            "<tr><td style=\"background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:14px 28px;text-align:center;font-size:11px;color:#64748b;\">" +
-              "<strong>Sistema Flor de Obsequio</strong> &bull; Notificación automática." +
-            "</td></tr>" +
-          "</table>" +
-        "</td></tr>" +
-      "</table>" +
-    "</body>" +
-    "</html>";
-
-  var senderEmail = "";
-  try { senderEmail = Session.getEffectiveUser().getEmail() || ""; } catch (ue) {}
-
-  try {
-    var mailPayload = {
-      to: emailTo,
-      subject: asunto,
-      body: textBody,
-      htmlBody: htmlBody,
-      name: "Notificaciones Flor de Obsequio"
-    };
-    if (tieneLogo) {
-      mailPayload.inlineImages = inlineImagesObj;
-    }
-    MailApp.sendEmail(mailPayload);
-    var quotaRemaining = null;
-    try { quotaRemaining = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-    return { emailSent: true, to: emailDisplay, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
-  } catch (mailErr) {
-    return { emailSent: false, to: emailDisplay, senderEmail: senderEmail, emailError: String(mailErr) };
-  }
-}
-
-function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items) {
-  var parsedCorreos = parsearCorreosDestino(correoDestino);
-  if (parsedCorreos.validos.length === 0 || parsedCorreos.invalidos.length > 0) {
-    return {
-      emailSent: false,
-      emailError: parsedCorreos.invalidos.length > 0
-        ? "Correo corporativo inválido: " + parsedCorreos.invalidos.join(", ")
-        : "Correo corporativo de destino inválido."
-    };
-  }
-  var emailTo = parsedCorreos.validos.join(",");
-  var emailDisplay = parsedCorreos.texto;
+  var ccParsed = filtrarCcSinDuplicados_(ccDestino, parsedCorreos.validos);
 
   var lista = (items && items.length) ? items : [];
   if (lista.length === 0) {
@@ -1948,15 +1692,18 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items) {
       htmlBody: htmlBody,
       name: "Notificaciones Flor de Obsequio"
     };
+    if (ccParsed.validos.length > 0) {
+      mailPayload.cc = ccParsed.validos.join(",");
+    }
     if (tieneLogo) {
       mailPayload.inlineImages = inlineImagesObj;
     }
     MailApp.sendEmail(mailPayload);
     var quotaRemaining = null;
     try { quotaRemaining = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-    return { emailSent: true, to: emailDisplay, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
+    return { emailSent: true, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, quotaRemaining: quotaRemaining };
   } catch (mailErr) {
-    return { emailSent: false, to: emailDisplay, senderEmail: senderEmail, emailError: String(mailErr) };
+    return { emailSent: false, to: emailDisplay, cc: ccParsed.texto, senderEmail: senderEmail, emailError: String(mailErr) };
   }
 }
 
@@ -1983,14 +1730,12 @@ function doGet(e) {
     var solicitudesIntExt = leerSolicitudesIntExt(ss);
     var solicitudesEspecialesPersonal = leerEspecialesPersonal(ss);
     var solicitudesComunidad = leerSolicitudesComunidad(ss);
-    var solicitudesIngresosSeleccion = leerIngresosSeleccion(ss);
     var solicitudesObsequioVisitantes = leerObsequioVisitantes(ss);
     var permisosFormularios = leerPermisosFormularios(ss);
     var correosAutorizados = leerCorreosAutorizados(ss);
     var hojaIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
     var hojaEp = buscarHojaPorNombre(ss, ["Especiales Personal"]);
     var hojaSc = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
-    var hojaIs = obtenerHojaIngresosPersonal(ss, false);
     var hojaOv = buscarHojaPorNombre(ss, ["Obsequio Visitantes", "Obsequio Visitante"]);
     return responder({
       status: "success",
@@ -2002,7 +1747,6 @@ function doGet(e) {
       solicitudesIntExt: solicitudesIntExt,
       solicitudesEspecialesPersonal: solicitudesEspecialesPersonal,
       solicitudesComunidad: solicitudesComunidad,
-      solicitudesIngresosSeleccion: solicitudesIngresosSeleccion,
       solicitudesObsequioVisitantes: solicitudesObsequioVisitantes,
       permisosFormularios: permisosFormularios,
       correosAutorizados: correosAutorizados,
@@ -2012,18 +1756,17 @@ function doGet(e) {
       supportsEspecialesPersonalEstado: true,
       supportsSolicitudComunidad: true,
       supportsSolicitudComunidadEstado: true,
-      supportsIngresosSeleccion: true,
-      supportsIngresosSeleccionEstado: true,
       supportsObsequioVisitantes: true,
       supportsObsequioVisitantesEstado: true,
       supportsPermisosFormularios: true,
       supportsCorreosAutorizados: true,
+      supportsCorreosPorProducto: true,
+      supportsCopiaGerenciaPorProducto: true,
       supportsEmailNotification: true,
       supportsCantidadAprobadaEstado: true,
       intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Especiales Empresa",
       especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Especiales Personal",
       solicitudComunidadSheetName: hojaSc ? hojaSc.getName() : "Solicitud Comunidad",
-      ingresosSeleccionSheetName: hojaIs ? hojaIs.getName() : "Ingresos Personal",
       obsequioVisitantesSheetName: hojaOv ? hojaOv.getName() : "Obsequio Visitantes"
     });
   } catch (err) {
@@ -2251,9 +1994,10 @@ function escribirSolicitudIntExt(sheet, data) {
   var sedeInferida = String(data.sede || "").trim();
   if (!sedeInferida) {
     var prodLow = String(data.producto || "").toLowerCase();
-    if (prodLow.indexOf("alstroemeria") !== -1) sedeInferida = "HA";
+    if (prodLow.indexOf("gypso") !== -1) sedeInferida = "MG, HA";
+    else if (prodLow.indexOf("alstroemeria") !== -1) sedeInferida = "HA";
     else if (prodLow.indexOf("clavel") !== -1) sedeInferida = "SC";
-    else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1 || prodLow.indexOf("gypso") !== -1) sedeInferida = "MG";
+    else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1) sedeInferida = "MG";
   }
 
   function valorParaHeader(headerRaw) {
@@ -2581,9 +2325,10 @@ function escribirSolicitudComunidad(sheet, data) {
   var sedeInferida = String(data.sede || "").trim();
   if (!sedeInferida) {
     var prodLow = String(data.producto || "").toLowerCase();
-    if (prodLow.indexOf("alstroemeria") !== -1) sedeInferida = "HA";
+    if (prodLow.indexOf("gypso") !== -1) sedeInferida = "MG, HA";
+    else if (prodLow.indexOf("alstroemeria") !== -1) sedeInferida = "HA";
     else if (prodLow.indexOf("clavel") !== -1) sedeInferida = "SC";
-    else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1 || prodLow.indexOf("gypso") !== -1) sedeInferida = "MG";
+    else if (prodLow.indexOf("rosa") !== -1 || prodLow.indexOf("bouquet") !== -1) sedeInferida = "MG";
   }
 
   function valorParaHeader(headerRaw) {
@@ -2604,78 +2349,6 @@ function escribirSolicitudComunidad(sheet, data) {
     if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
     if (h.indexOf("OBSERVACI") !== -1) return data.estado || data.observacion || "Pendiente Aprobación";
     if (h.indexOf("CARTA") !== -1 || h.indexOf("FOTO") !== -1) return data.fotoCarta || "";
-    if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
-    return "";
-  }
-
-  var fila = [];
-  for (var c = 0; c < headers.length; c++) {
-    fila.push(valorParaHeader(headers[c]));
-  }
-  sheet.appendRow(fila);
-}
-
-/**
- * Escribe una fila en la hoja Ingresos Personal:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Semana | Fecha Entrega | Hora Entrega | Observación | Estado | Notificado
- */
-function escribirIngresoSeleccion(sheet, data) {
-  var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
-  var headersDefault = [
-    "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Estado", "Notificado"
-  ];
-  if (!headers.length || !headers[0]) {
-    headers = headersDefault;
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
-  } else {
-    var tieneColHora = false;
-    var idxFechaEntregaCol = -1;
-    for (var hc = 0; hc < headers.length; hc++) {
-      var hUpper = String(headers[hc] || "").toUpperCase();
-      if (hUpper.indexOf("HORA") !== -1) tieneColHora = true;
-      if (hUpper.indexOf("ENTREGA") !== -1 && hUpper.indexOf("HORA") === -1) idxFechaEntregaCol = hc;
-    }
-    if (!tieneColHora) {
-      if (idxFechaEntregaCol >= 0) {
-        sheet.insertColumnAfter(idxFechaEntregaCol + 1);
-        sheet.getRange(1, idxFechaEntregaCol + 2)
-          .setValue("Hora Entrega")
-          .setFontWeight("bold")
-          .setBackground("#0a2958")
-          .setFontColor("#ffffff");
-        headers.splice(idxFechaEntregaCol + 1, 0, "Hora Entrega");
-      } else {
-        sheet.getRange(1, headers.length + 1)
-          .setValue("Hora Entrega")
-          .setFontWeight("bold")
-          .setBackground("#0a2958")
-          .setFontColor("#ffffff");
-        headers.push("Hora Entrega");
-      }
-    }
-    headers = asegurarColumnaEstadoAntesDeNotificado_(sheet, headers);
-  }
-
-  var cantidadNum = Number(data.cantidad);
-  if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
-
-  function valorParaHeader(headerRaw) {
-    var h = String(headerRaw || "").toUpperCase().replace(/\s+/g, " ").trim();
-    if (h === "ID" || h === "ID.") return data.id || ("IS-" + new Date().getTime());
-    if (h.indexOf("HORA") !== -1) return data.horaEntrega || "";
-    if (h === "FECHA ENTREGA" || (h.indexOf("ENTREGA") !== -1 && h.indexOf("HORA") === -1)) return data.fechaEntrega || "";
-    if (h.indexOf("SOLICITUD") !== -1 || h === "FECHA") return data.fechaSolicitud || "";
-    if (h.indexOf("CÓDIGO") !== -1 || h.indexOf("CODIGO") !== -1) return data.codigo || "";
-    if (h.indexOf("NOMBRE") !== -1) return data.nombre || "";
-    if (h.indexOf("SEDE") !== -1) return data.sede || "";
-    if (h.indexOf("PRODUCTO") !== -1) return data.producto || "";
-    if (h.indexOf("CANTIDAD") !== -1) return cantidadNum;
-    if (h.indexOf("MOTIVO") !== -1) return data.motivo || "Ingresos";
-    if (h.indexOf("SEMANA") !== -1) return data.semana || "";
-    if (h.indexOf("OBSERVACI") !== -1) return data.observacion || "";
-    if (h.indexOf("ESTADO") !== -1) return data.estado || "Pendiente Aprobación";
     if (h.indexOf("NOTIFICAD") !== -1) return data.notificado || "Registrada";
     return "";
   }
@@ -2844,7 +2517,6 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
     "formulario": "Solicitud Personal",
     "especiales-personal": "Especiales Personal",
     "int-ext": "Especiales Empresa",
-    "ingresos-seleccion": "Ingresos Personal",
     "obsequio-visitantes": "Obsequio Visitantes",
     "solicitud-comunidad": "Solicitud Comunidad",
     "solicitudes": "Resumen Solicitud",
@@ -2854,7 +2526,6 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
     "formulario",
     "especiales-personal",
     "int-ext",
-    "ingresos-seleccion",
     "obsequio-visitantes",
     "solicitud-comunidad",
     "solicitudes",
@@ -2887,6 +2558,61 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
   return leerPermisosFormularios(ss);
 }
 
+function normalizarTextoCorreoKey_(raw) {
+  var s = String(raw || "").toUpperCase().trim();
+  try {
+    s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  } catch (e) {}
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function obtenerGruposToProductoCorreo_(producto) {
+  var norm = normalizarTextoCorreoKey_(producto);
+  if (!norm) return [];
+  var grupos = [];
+  function add(g) {
+    if (grupos.indexOf(g) === -1) grupos.push(g);
+  }
+  if (norm.indexOf("ALSTROEMERIA") !== -1) add("alstroemeria");
+  if (norm.indexOf("CLAVEL") !== -1) add("clavel");
+  // Para Gypso, notificar (Para / TO) solo a Destinatarios (Sede MG)
+  if (norm.indexOf("ROSA") !== -1 || norm.indexOf("BOUQUET") !== -1 || norm.indexOf("GYPSO") !== -1) {
+    add("rosa-bouquet-gypso");
+  }
+  return grupos;
+}
+
+function obtenerGruposCcProductoCorreo_(producto) {
+  var norm = normalizarTextoCorreoKey_(producto);
+  if (!norm) return [];
+  var grupos = [];
+  function add(g) {
+    if (grupos.indexOf(g) === -1) grupos.push(g);
+  }
+  if (norm.indexOf("ALSTROEMERIA") !== -1) add("alstroemeria");
+  if (norm.indexOf("CLAVEL") !== -1) add("clavel");
+  if (norm.indexOf("ROSA") !== -1 || norm.indexOf("BOUQUET") !== -1) add("rosa-bouquet-gypso");
+  if (norm.indexOf("GYPSO") !== -1) {
+    // Gypso reporta copia a Gerencia de las dos sedes: HA y MG
+    add("alstroemeria");
+    add("rosa-bouquet-gypso");
+  }
+  return grupos;
+}
+
+function obtenerGruposProductoCorreo_(producto) {
+  return obtenerGruposToProductoCorreo_(producto);
+}
+
+function obtenerGrupoProductoCorreo_(producto) {
+  var grupos = obtenerGruposToProductoCorreo_(producto);
+  return grupos.length > 0 ? grupos[0] : "";
+}
+
+function parseListaCorreosSheet_(raw) {
+  return parsearCorreosDestino(raw || "").validos.map(function (c) { return c.toLowerCase(); });
+}
+
 function leerCorreosAutorizados(ss) {
   var sheet = buscarHojaPorNombre(ss, ["Correos Autorizados"]);
   if (!sheet || sheet.getLastRow() < 2) return null;
@@ -2896,12 +2622,21 @@ function leerCorreosAutorizados(ss) {
 
   var headers = data[0] || [];
   var idxForm = indiceColumnaEstricto(headers, ["FORMULARIO"]);
-  var idxCorreos = indiceColumnaEstricto(headers, ["CORREO"]);
+  var idxAlstro = indiceColumnaExactoOPista(headers, ["ALSTROEMERIA / GYPSO (HA)", "ALSTROEMERIA"], ["ALSTROEMERIA"]);
+  var idxClavel = indiceColumnaExactoOPista(headers, ["CLAVEL (SC)", "CLAVEL"], ["CLAVEL"]);
+  var idxRosa = indiceColumnaExactoOPista(headers, ["ROSA / BOUQUET / GYPSO (MG)", "ROSA / BOUQUET / GYPSO", "ROSA"], ["ROSA", "BOUQUET"]);
+  var idxCcHa = indiceColumnaExactoOPista(headers, ["CC GERENCIA HA", "GERENCIA HA"], ["GERENCIA HA"]);
+  var idxCcSc = indiceColumnaExactoOPista(headers, ["CC GERENCIA SC", "GERENCIA SC"], ["GERENCIA SC"]);
+  var idxCcMg = indiceColumnaExactoOPista(headers, ["CC GERENCIA MG", "GERENCIA MG"], ["GERENCIA MG"]);
+  var idxCopiaLegacy = indiceColumnaExactoOPista(headers, ["COPIA GERENCIA (CC)", "COPIA GERENCIA"], ["COPIA GERENCIA"]);
+  var idxCorreos = indiceColumnaExactoOPista(headers, ["CORREOS (GENERAL)", "CORREOS"], ["CORREOS (GENERAL)", "CORREOS"]);
   var idxSoloFijos = indiceColumnaEstricto(headers, ["FIJO", "SOLO FIJOS"]);
 
+  var tienePorProductoCols = (idxAlstro >= 0 || idxClavel >= 0 || idxRosa >= 0);
+  var tieneCopiaPorProdCols = (idxCcHa >= 0 || idxCcSc >= 0 || idxCcMg >= 0);
   if (idxForm < 0) idxForm = 0;
-  if (idxCorreos < 0) idxCorreos = 2;
-  if (idxSoloFijos < 0) idxSoloFijos = 3;
+  if (!tienePorProductoCols && idxCorreos < 0) idxCorreos = 2;
+  if (idxSoloFijos < 0) idxSoloFijos = tieneCopiaPorProdCols ? 9 : (tienePorProductoCols ? 7 : 3);
 
   var mapa = {};
   var count = 0;
@@ -2911,16 +2646,46 @@ function leerCorreosAutorizados(ss) {
     if (!formKey) continue;
     var rawSolo = String(row[idxSoloFijos] || "").trim().toUpperCase();
     var soloFijos = rawSolo !== "NO" && rawSolo !== "FALSE" && rawSolo !== "0";
-    var rawList = String(row[idxCorreos] || "").split(/[,;|\n]+/);
-    var correos = [];
-    for (var c = 0; c < rawList.length; c++) {
-      var item = String(rawList[c] || "").trim().toLowerCase();
-      if (item && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item)) {
-        correos.push(item);
-      }
-    }
+    var correos = idxCorreos >= 0 ? parseListaCorreosSheet_(row[idxCorreos]) : [];
+    var copiaLegacy = idxCopiaLegacy >= 0 ? parseListaCorreosSheet_(row[idxCopiaLegacy]) : [];
+    var porProducto = tienePorProductoCols
+      ? {
+          "alstroemeria": idxAlstro >= 0 ? parseListaCorreosSheet_(row[idxAlstro]) : [],
+          "clavel": idxClavel >= 0 ? parseListaCorreosSheet_(row[idxClavel]) : [],
+          "rosa-bouquet-gypso": idxRosa >= 0 ? parseListaCorreosSheet_(row[idxRosa]) : []
+        }
+      : {
+          "alstroemeria": correos.slice(),
+          "clavel": correos.slice(),
+          "rosa-bouquet-gypso": correos.slice()
+        };
+
+    var copiaGerenciaPorProducto = tieneCopiaPorProdCols
+      ? {
+          "alstroemeria": idxCcHa >= 0 ? parseListaCorreosSheet_(row[idxCcHa]) : [],
+          "clavel": idxCcSc >= 0 ? parseListaCorreosSheet_(row[idxCcSc]) : [],
+          "rosa-bouquet-gypso": idxCcMg >= 0 ? parseListaCorreosSheet_(row[idxCcMg]) : []
+        }
+      : {
+          "alstroemeria": copiaLegacy.slice(),
+          "clavel": copiaLegacy.slice(),
+          "rosa-bouquet-gypso": copiaLegacy.slice()
+        };
+
+    var copiaGerencia = tieneCopiaPorProdCols
+      ? parseListaCorreosSheet_(
+          copiaGerenciaPorProducto["alstroemeria"]
+            .concat(copiaGerenciaPorProducto["clavel"])
+            .concat(copiaGerenciaPorProducto["rosa-bouquet-gypso"])
+            .join(", ")
+        )
+      : copiaLegacy;
+
     mapa[formKey] = {
       correos: correos,
+      porProducto: porProducto,
+      copiaGerenciaPorProducto: copiaGerenciaPorProducto,
+      copiaGerencia: copiaGerencia,
       soloFijos: soloFijos
     };
     count++;
@@ -2933,31 +2698,56 @@ function guardarCorreosAutorizados(ss, correosObj, actualizadoPor) {
   var etiquetas = {
     "especiales-personal": "Especiales Personal",
     "int-ext": "Especiales Empresa",
-    "ingresos-seleccion": "Ingresos Personal",
     "obsequio-visitantes": "Obsequio Visitantes",
     "solicitud-comunidad": "Solicitud Comunidad"
   };
   var keys = [
     "especiales-personal",
     "int-ext",
-    "ingresos-seleccion",
     "obsequio-visitantes",
     "solicitud-comunidad"
   ];
 
   sheet.clearContents();
-  var headers = ["Formulario", "Etiqueta", "Correos", "Solo Fijos", "Actualizado"];
+  var headers = [
+    "Formulario",
+    "Etiqueta",
+    "Alstroemeria / Gypso (HA)",
+    "Clavel (SC)",
+    "Rosa / Bouquet / Gypso (MG)",
+    "CC Gerencia HA",
+    "CC Gerencia SC",
+    "CC Gerencia MG",
+    "Correos (General)",
+    "Solo Fijos",
+    "Actualizado"
+  ];
   var rows = [headers];
   var stamp = new Date().toISOString().slice(0, 16).replace("T", " ") + (actualizadoPor ? (" (" + actualizadoPor + ")") : "");
 
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
     var cfg = (correosObj && correosObj[k]) ? correosObj[k] : {};
-    var lista = Array.isArray(cfg.correos) ? cfg.correos : [];
+    var porProd = (cfg.porProducto && typeof cfg.porProducto === "object") ? cfg.porProducto : {};
+    var ccPorProd = (cfg.copiaGerenciaPorProducto && typeof cfg.copiaGerenciaPorProducto === "object") ? cfg.copiaGerenciaPorProducto : {};
+    var listaGeneral = Array.isArray(cfg.correos) ? cfg.correos : [];
+    var listaAlstro = Array.isArray(porProd["alstroemeria"]) ? porProd["alstroemeria"] : listaGeneral;
+    var listaClavel = Array.isArray(porProd["clavel"]) ? porProd["clavel"] : listaGeneral;
+    var listaRosa = Array.isArray(porProd["rosa-bouquet-gypso"]) ? porProd["rosa-bouquet-gypso"] : listaGeneral;
+    var listaCopiaLegacy = Array.isArray(cfg.copiaGerencia) ? cfg.copiaGerencia : [];
+    var listaCcHa = Array.isArray(ccPorProd["alstroemeria"]) ? ccPorProd["alstroemeria"] : listaCopiaLegacy;
+    var listaCcSc = Array.isArray(ccPorProd["clavel"]) ? ccPorProd["clavel"] : listaCopiaLegacy;
+    var listaCcMg = Array.isArray(ccPorProd["rosa-bouquet-gypso"]) ? ccPorProd["rosa-bouquet-gypso"] : listaCopiaLegacy;
     rows.push([
       k,
       etiquetas[k] || k,
-      lista.join(", "),
+      listaAlstro.join(", "),
+      listaClavel.join(", "),
+      listaRosa.join(", "),
+      listaCcHa.join(", "),
+      listaCcSc.join(", "),
+      listaCcMg.join(", "),
+      listaGeneral.join(", "),
       cfg.soloFijos === false ? "NO" : "SI",
       stamp
     ]);
@@ -2969,20 +2759,79 @@ function guardarCorreosAutorizados(ss, correosObj, actualizadoPor) {
   return leerCorreosAutorizados(ss);
 }
 
-function resolverCorreoAutorizadoDestino_(ss, formKey, destinoParam) {
-  var fallback = String(destinoParam || "").trim();
+function resolverCorreosProductoDestino_(ss, formKey, producto, destinoParam, ccParam) {
+  var fallbackTo = String(destinoParam || "").trim();
+  var fallbackCc = String(ccParam || "").trim();
   try {
     var mapa = leerCorreosAutorizados(ss);
     var cfg = mapa && mapa[formKey] ? mapa[formKey] : null;
-    if (cfg && cfg.soloFijos && cfg.correos && cfg.correos.length > 0) {
-      return cfg.correos.join(", ");
+    var gruposTo = obtenerGruposToProductoCorreo_(producto);
+    var gruposCc = obtenerGruposCcProductoCorreo_(producto);
+    var fijosProd = [];
+    if (cfg && cfg.porProducto && gruposTo.length > 0) {
+      for (var gi = 0; gi < gruposTo.length; gi++) {
+        var listaGrupoTo = cfg.porProducto[gruposTo[gi]];
+        if (Array.isArray(listaGrupoTo)) {
+          fijosProd = fijosProd.concat(listaGrupoTo);
+        }
+      }
+      fijosProd = parsearCorreosDestino(fijosProd.join(", ")).validos;
+    } else if (cfg && Array.isArray(cfg.correos)) {
+      fijosProd = cfg.correos;
     }
-    if (fallback) return fallback;
-    if (cfg && cfg.correos && cfg.correos.length > 0) {
-      return cfg.correos.join(", ");
+
+    var toRes = "";
+    if (cfg && cfg.soloFijos && fijosProd.length > 0) {
+      toRes = fijosProd.join(", ");
+    } else if (fallbackTo) {
+      toRes = fallbackTo;
+    } else if (fijosProd.length > 0) {
+      toRes = fijosProd.join(", ");
     }
+
+    var toParsed = parsearCorreosDestino(toRes);
+    var ccProdList = [];
+    if (cfg && cfg.copiaGerenciaPorProducto && gruposCc.length > 0) {
+      for (var ci = 0; ci < gruposCc.length; ci++) {
+        var listaGrupoCc = cfg.copiaGerenciaPorProducto[gruposCc[ci]];
+        if (Array.isArray(listaGrupoCc)) {
+          ccProdList = ccProdList.concat(listaGrupoCc);
+        }
+      }
+      ccProdList = parsearCorreosDestino(ccProdList.join(", ")).validos;
+    } else if (cfg && Array.isArray(cfg.copiaGerencia) && cfg.copiaGerencia.length > 0) {
+      ccProdList = cfg.copiaGerencia;
+    }
+
+    var ccSource = fallbackCc || (ccProdList.length > 0 ? ccProdList.join(", ") : "");
+    var ccRes = filtrarCcSinDuplicados_(ccSource, toParsed.validos);
+    return {
+      to: toParsed.texto || toRes,
+      cc: ccRes.texto
+    };
   } catch (e) {}
-  return fallback;
+  var toFb = parsearCorreosDestino(fallbackTo);
+  var ccFb = filtrarCcSinDuplicados_(fallbackCc, toFb.validos);
+  return {
+    to: toFb.texto || fallbackTo,
+    cc: ccFb.texto
+  };
+}
+
+function resolverCorreoAutorizadoDestino_(ss, formKey, destinoParam, producto) {
+  var res = resolverCorreosProductoDestino_(ss, formKey, producto || "", destinoParam || "", "");
+  return res.to;
+}
+
+function resolverCcRespuestaEstado_(ss, formKey, producto, ccParam) {
+  var resProd = resolverCorreosProductoDestino_(ss, formKey, producto || "", "", "");
+  var combinados = [];
+  if (resProd.to) combinados.push(resProd.to);
+  if (resProd.cc) combinados.push(resProd.cc);
+  if (combinados.length > 0) {
+    return parsearCorreosDestino(combinados.join(", ")).texto;
+  }
+  return parsearCorreosDestino(ccParam || "").texto;
 }
 
 function doPost(e) {
@@ -2998,7 +2847,6 @@ function doPost(e) {
       var hojaIntExtPing = buscarHojaPorNombre(ss, ["Especiales Empresa"]);
       var hojaEpPing = buscarHojaPorNombre(ss, ["Especiales Personal"]);
       var hojaScPing = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
-      var hojaIsPing = obtenerHojaIngresosPersonal(ss, false);
       var hojaOvPing = buscarHojaPorNombre(ss, ["Obsequio Visitantes", "Obsequio Visitante"]);
       return responder({
         status: "success",
@@ -3010,7 +2858,6 @@ function doPost(e) {
         solicitudesIntExt: leerSolicitudesIntExt(ss),
         solicitudesEspecialesPersonal: leerEspecialesPersonal(ss),
         solicitudesComunidad: leerSolicitudesComunidad(ss),
-        solicitudesIngresosSeleccion: leerIngresosSeleccion(ss),
         solicitudesObsequioVisitantes: leerObsequioVisitantes(ss),
         permisosFormularios: leerPermisosFormularios(ss),
         correosAutorizados: leerCorreosAutorizados(ss),
@@ -3020,18 +2867,17 @@ function doPost(e) {
         supportsEspecialesPersonalEstado: true,
         supportsSolicitudComunidad: true,
         supportsSolicitudComunidadEstado: true,
-        supportsIngresosSeleccion: true,
-        supportsIngresosSeleccionEstado: true,
         supportsObsequioVisitantes: true,
         supportsObsequioVisitantesEstado: true,
         supportsPermisosFormularios: true,
         supportsCorreosAutorizados: true,
+        supportsCorreosPorProducto: true,
+        supportsCopiaGerenciaPorProducto: true,
         supportsEmailNotification: true,
         supportsCantidadAprobadaEstado: true,
         intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Especiales Empresa",
         especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Especiales Personal",
         solicitudComunidadSheetName: hojaScPing ? hojaScPing.getName() : "Solicitud Comunidad",
-        ingresosSeleccionSheetName: hojaIsPing ? hojaIsPing.getName() : "Ingresos Personal",
         obsequioVisitantesSheetName: hojaOvPing ? hojaOvPing.getName() : "Obsequio Visitantes"
       });
     }
@@ -3052,7 +2898,9 @@ function doPost(e) {
         status: "success",
         message: "Correos autorizados guardados en Google Drive",
         correosAutorizados: guardadosCorreos,
-        supportsCorreosAutorizados: true
+        supportsCorreosAutorizados: true,
+        supportsCorreosPorProducto: true,
+        supportsCopiaGerenciaPorProducto: true
       });
     }
 
@@ -3073,17 +2921,20 @@ function doPost(e) {
 
     if (data.action === "notificar_int_ext") {
       var itemsCorreo = (data.items && data.items.length) ? data.items : [data];
+      var prodIe = itemsCorreo[0] ? (itemsCorreo[0].producto || "") : (data.producto || "");
       var destinoParamIe = data.correoDestino || data.correo || (itemsCorreo[0] ? (itemsCorreo[0].notificado || itemsCorreo[0].estado) : "");
-      var destinoCorreo = resolverCorreoAutorizadoDestino_(ss, "int-ext", destinoParamIe);
+      var destIe = resolverCorreosProductoDestino_(ss, "int-ext", prodIe, destinoParamIe, data.cc || "");
       var resMail = enviarCorreoNotificacionIntExt(
         ss,
-        destinoCorreo,
-        itemsCorreo
+        destIe.to,
+        itemsCorreo,
+        destIe.cc
       );
       return responder({
         status: "success",
         emailSent: !!resMail.emailSent,
-        to: resMail.to || destinoCorreo || "",
+        to: resMail.to || destIe.to || "",
+        cc: resMail.cc || destIe.cc || "",
         senderEmail: resMail.senderEmail || "",
         quotaRemaining: resMail.quotaRemaining,
         emailError: resMail.emailError || "",
@@ -3092,33 +2943,17 @@ function doPost(e) {
       });
     }
 
-    if (data.action === "notificar_ingresos_seleccion") {
-      var itemsCorreoIs = (data.items && data.items.length) ? data.items : [data];
-      var destinoParamIs = data.correoDestino || data.correo || (itemsCorreoIs[0] ? (itemsCorreoIs[0].notificado || itemsCorreoIs[0].estado) : "");
-      var destinoCorreoIs = resolverCorreoAutorizadoDestino_(ss, "ingresos-seleccion", destinoParamIs);
-      var resMailIs = enviarCorreoNotificacionIngresosSeleccion(ss, destinoCorreoIs, itemsCorreoIs);
-      return responder({
-        status: "success",
-        emailSent: !!resMailIs.emailSent,
-        to: resMailIs.to || destinoCorreoIs || "",
-        senderEmail: resMailIs.senderEmail || "",
-        quotaRemaining: resMailIs.quotaRemaining,
-        emailError: resMailIs.emailError || "",
-        message: resMailIs.emailError || (resMailIs.emailSent ? "Correo enviado" : ""),
-        supportsEmailNotification: true,
-        supportsIngresosSeleccion: true
-      });
-    }
-
     if (data.action === "notificar_obsequio_visitantes") {
       var itemsCorreoOv = (data.items && data.items.length) ? data.items : [data];
+      var prodOv = itemsCorreoOv[0] ? (itemsCorreoOv[0].producto || "") : (data.producto || "");
       var destinoParamOv = data.correoDestino || data.correo || (itemsCorreoOv[0] ? (itemsCorreoOv[0].notificado || itemsCorreoOv[0].estado) : "");
-      var destinoCorreoOv = resolverCorreoAutorizadoDestino_(ss, "obsequio-visitantes", destinoParamOv);
-      var resMailOv = enviarCorreoNotificacionObsequioVisitantes(ss, destinoCorreoOv, itemsCorreoOv);
+      var destOv = resolverCorreosProductoDestino_(ss, "obsequio-visitantes", prodOv, destinoParamOv, data.cc || "");
+      var resMailOv = enviarCorreoNotificacionObsequioVisitantes(ss, destOv.to, itemsCorreoOv, destOv.cc);
       return responder({
         status: "success",
         emailSent: !!resMailOv.emailSent,
-        to: resMailOv.to || destinoCorreoOv || "",
+        to: resMailOv.to || destOv.to || "",
+        cc: resMailOv.cc || destOv.cc || "",
         senderEmail: resMailOv.senderEmail || "",
         quotaRemaining: resMailOv.quotaRemaining,
         emailError: resMailOv.emailError || "",
@@ -3130,11 +2965,15 @@ function doPost(e) {
 
     if (data.action === "notificar_especial_personal") {
       var itemsCorreoEp = (data.items && data.items.length) ? data.items : [data];
-      var destinoCorreoEp = resolverCorreoAutorizadoDestino_(
+      var prodEp = itemsCorreoEp[0] ? (itemsCorreoEp[0].producto || "") : (data.producto || "");
+      var destEp = resolverCorreosProductoDestino_(
         ss,
         "especiales-personal",
-        data.correoDestino || data.correo || ""
-      ) || "angela.garcia@mg-consultores.com";
+        prodEp,
+        data.correoDestino || data.correo || "",
+        data.cc || ""
+      );
+      var destinoCorreoEp = destEp.to || "angela.garcia@mg-consultores.com";
       var correoConfEp = data.correoConfirmacion || (itemsCorreoEp[0] ? itemsCorreoEp[0].correoConfirmacion : "");
       var resMailEp = enviarCorreoNotificacionEspecialPersonal(
         ss,
@@ -3143,12 +2982,14 @@ function doPost(e) {
         data.fotoCartaBase64 || "",
         data.fotoCartaMime || "image/jpeg",
         data.fotoCartaNombre || "",
-        correoConfEp
+        correoConfEp,
+        destEp.cc
       );
       return responder({
         status: "success",
         emailSent: !!resMailEp.emailSent,
         to: resMailEp.to || destinoCorreoEp || "",
+        cc: resMailEp.cc || destEp.cc || "",
         senderEmail: resMailEp.senderEmail || "",
         quotaRemaining: resMailEp.quotaRemaining,
         emailError: resMailEp.emailError || "",
@@ -3160,40 +3001,29 @@ function doPost(e) {
 
     if (data.action === "notificar_solicitud_comunidad") {
       var itemsCorreoSc = (data.items && data.items.length) ? data.items : [data];
+      var prodSc = itemsCorreoSc[0] ? (itemsCorreoSc[0].producto || "") : (data.producto || "");
       var destinoParamSc = data.correoDestino || data.correo || (itemsCorreoSc[0] ? (itemsCorreoSc[0].notificado || itemsCorreoSc[0].estado) : "");
-      var destinoCorreoSc = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", destinoParamSc);
+      var destSc = resolverCorreosProductoDestino_(ss, "solicitud-comunidad", prodSc, destinoParamSc, data.cc || "");
       var resMailSc = enviarCorreoNotificacionSolicitudComunidad(
         ss,
-        destinoCorreoSc,
+        destSc.to,
         itemsCorreoSc,
         data.fotoCartaBase64 || "",
         data.fotoCartaMime || "image/jpeg",
-        data.fotoCartaNombre || ""
+        data.fotoCartaNombre || "",
+        destSc.cc
       );
       return responder({
         status: "success",
         emailSent: !!resMailSc.emailSent,
-        to: resMailSc.to || destinoCorreoSc || "",
+        to: resMailSc.to || destSc.to || "",
+        cc: resMailSc.cc || destSc.cc || "",
         senderEmail: resMailSc.senderEmail || "",
         quotaRemaining: resMailSc.quotaRemaining,
         emailError: resMailSc.emailError || "",
         message: resMailSc.emailError || (resMailSc.emailSent ? "Correo enviado" : ""),
         supportsEmailNotification: true,
         supportsSolicitudComunidad: true
-      });
-    }
-
-    if (data.action === "registrar_ingresos_seleccion" || data.hoja === "Ingresos Personal" || data.hoja === "Ingresos Selección" || data.hoja === "Ingresos Seleccion") {
-      var sheetIs = obtenerHojaIngresosPersonal(ss, true);
-      escribirIngresoSeleccion(sheetIs, data);
-      return responder({
-        status: "success",
-        message: "Solicitud registrada en " + sheetIs.getName(),
-        id: data.id,
-        solicitudesIngresosSeleccion: leerIngresosSeleccion(ss),
-        supportsIngresosSeleccion: true,
-        supportsEmailNotification: true,
-        ingresosSeleccionSheetName: sheetIs.getName()
       });
     }
 
@@ -3227,7 +3057,7 @@ function doPost(e) {
 
     if (data.action === "registrar_especial_personal" || data.hoja === "Especiales Personal") {
       var sheetEp = buscarHojaPorNombre(ss, ["Especiales Personal"]) || ss.insertSheet("Especiales Personal");
-      data.notificado = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.notificado || "") || data.notificado;
+      data.notificado = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.notificado || "", data.producto || "") || data.notificado;
       escribirEspecialPersonal(sheetEp, data);
       return responder({
         status: "success",
@@ -3252,8 +3082,8 @@ function doPost(e) {
           estado: estadoFinalEp,
           cantidadAprobada: resEstadoEp.cantidadAprobada
         };
-        var ccEpAuto = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.cc || "");
-        var replyEpAuto = ccEpAuto ? ccEpAuto.split(",")[0].trim() : (data.replyTo || "");
+        var ccEpAuto = resolverCcRespuestaEstado_(ss, "especiales-personal", itemEpUpdated.producto || "", data.cc || "");
+        var replyEpAuto = data.replyTo || (ccEpAuto ? ccEpAuto.split(",")[0].trim() : "");
         var resMailEpAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", itemEpUpdated, ccEpAuto, replyEpAuto);
         emailResultEp = {
           requested: true,
@@ -3279,9 +3109,10 @@ function doPost(e) {
     }
 
     if (data.action === "notificar_respuesta_especial_personal") {
-      var ccResueltoEp = resolverCorreoAutorizadoDestino_(ss, "especiales-personal", data.cc || "");
-      var replyToResueltoEp = ccResueltoEp ? ccResueltoEp.split(",")[0].trim() : (data.replyTo || "");
-      var resMailResp = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", data.item || data, ccResueltoEp, replyToResueltoEp);
+      var itemRespEp = data.item || data;
+      var ccResueltoEp = resolverCcRespuestaEstado_(ss, "especiales-personal", itemRespEp.producto || "", data.cc || "");
+      var replyToResueltoEp = data.replyTo || (ccResueltoEp ? ccResueltoEp.split(",")[0].trim() : "");
+      var resMailResp = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Personal", itemRespEp, ccResueltoEp, replyToResueltoEp);
       return responder({
         status: "success",
         emailSent: !!resMailResp.emailSent,
@@ -3305,8 +3136,8 @@ function doPost(e) {
           estado: estadoFinalIe,
           cantidadAprobada: resEstadoIe.cantidadAprobada
         };
-        var ccIeAuto = resolverCorreoAutorizadoDestino_(ss, "int-ext", data.cc || "");
-        var replyIeAuto = ccIeAuto ? ccIeAuto.split(",")[0].trim() : (data.replyTo || "");
+        var ccIeAuto = resolverCcRespuestaEstado_(ss, "int-ext", itemIeUpdated.producto || "", data.cc || "");
+        var replyIeAuto = data.replyTo || (ccIeAuto ? ccIeAuto.split(",")[0].trim() : "");
         var resMailIeAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", itemIeUpdated, ccIeAuto, replyIeAuto);
         emailResultIe = {
           requested: true,
@@ -3332,9 +3163,10 @@ function doPost(e) {
     }
 
     if (data.action === "notificar_respuesta_int_ext") {
-      var ccResueltoIe = resolverCorreoAutorizadoDestino_(ss, "int-ext", data.cc || "");
-      var replyToResueltoIe = ccResueltoIe ? ccResueltoIe.split(",")[0].trim() : (data.replyTo || "");
-      var resMailRespIe = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", data.item || data, ccResueltoIe, replyToResueltoIe);
+      var itemRespIe = data.item || data;
+      var ccResueltoIe = resolverCcRespuestaEstado_(ss, "int-ext", itemRespIe.producto || "", data.cc || "");
+      var replyToResueltoIe = data.replyTo || (ccResueltoIe ? ccResueltoIe.split(",")[0].trim() : "");
+      var resMailRespIe = enviarCorreoRespuestaEstadoSolicitud(ss, "Especiales Empresa", itemRespIe, ccResueltoIe, replyToResueltoIe);
       return responder({
         status: "success",
         emailSent: !!resMailRespIe.emailSent,
@@ -3344,20 +3176,6 @@ function doPost(e) {
         message: resMailRespIe.emailError || (resMailRespIe.emailSent ? "Respuesta enviada" : ""),
         supportsIntExtEstado: true,
         supportsCantidadAprobadaEstado: true
-      });
-    }
-
-    if (data.action === "actualizar_estado_ingresos_seleccion") {
-      var resEstadoIs = actualizarEstadoSolicitudGeneral(ss, ["Ingresos Personal", "Ingresos Selección", "Ingresos Seleccion"], data.id, data.estado, "Ingresos Personal", undefined, false);
-      return responder({
-        status: "success",
-        updated: !!resEstadoIs.updated,
-        id: resEstadoIs.id || data.id,
-        estado: resEstadoIs.estado || data.estado,
-        message: resEstadoIs.updated ? "Estado actualizado" : (resEstadoIs.message || "Registro no encontrado"),
-        solicitudesIngresosSeleccion: leerIngresosSeleccion(ss),
-        supportsIngresosSeleccion: true,
-        supportsIngresosSeleccionEstado: true
       });
     }
 
@@ -3386,8 +3204,8 @@ function doPost(e) {
           estado: estadoFinalSc,
           cantidadAprobada: resEstadoSc.cantidadAprobada
         };
-        var ccScAuto = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", data.cc || "");
-        var replyScAuto = ccScAuto ? ccScAuto.split(",")[0].trim() : (data.replyTo || "");
+        var ccScAuto = resolverCcRespuestaEstado_(ss, "solicitud-comunidad", itemScUpdated.producto || "", data.cc || "");
+        var replyScAuto = data.replyTo || (ccScAuto ? ccScAuto.split(",")[0].trim() : "");
         var resMailScAuto = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Comunidad", itemScUpdated, ccScAuto, replyScAuto);
         emailResultSc = {
           requested: true,
@@ -3413,9 +3231,10 @@ function doPost(e) {
     }
 
     if (data.action === "notificar_respuesta_solicitud_comunidad") {
-      var ccResueltoSc = resolverCorreoAutorizadoDestino_(ss, "solicitud-comunidad", data.cc || "");
-      var replyToResueltoSc = ccResueltoSc ? ccResueltoSc.split(",")[0].trim() : (data.replyTo || "");
-      var resMailRespSc = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Comunidad", data.item || data, ccResueltoSc, replyToResueltoSc);
+      var itemRespSc = data.item || data;
+      var ccResueltoSc = resolverCcRespuestaEstado_(ss, "solicitud-comunidad", itemRespSc.producto || "", data.cc || "");
+      var replyToResueltoSc = data.replyTo || (ccResueltoSc ? ccResueltoSc.split(",")[0].trim() : "");
+      var resMailRespSc = enviarCorreoRespuestaEstadoSolicitud(ss, "Solicitud Comunidad", itemRespSc, ccResueltoSc, replyToResueltoSc);
       return responder({
         status: "success",
         emailSent: !!resMailRespSc.emailSent,

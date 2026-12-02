@@ -41,12 +41,6 @@ export const FORMULARIOS_PERMISOS_META: FormularioMeta[] = [
     descripcion: 'Solicitudes internas o especiales registradas a nombre de la empresa.',
   },
   {
-    key: 'ingresos-seleccion',
-    nombre: 'Ingresos Personal',
-    modulo: 'Ingresos Personal',
-    descripcion: 'Solicitudes de flor para procesos de ingresos de personal.',
-  },
-  {
     key: 'obsequio-visitantes',
     nombre: 'Obsequio Visitantes',
     modulo: 'Obsequio Visitantes',
@@ -69,7 +63,7 @@ export const FORMULARIOS_PERMISOS_META: FormularioMeta[] = [
     nombre: 'Consolidado',
     modulo: 'Consolidado',
     descripcion:
-      'Módulo consolidado de Especiales Personal, Especiales Empresa, Ingresos Personal, Obsequio Visitantes y Solicitud Comunidad.',
+      'Módulo consolidado de Especiales Personal, Especiales Empresa, Obsequio Visitantes y Solicitud Comunidad.',
   },
 ];
 
@@ -100,13 +94,6 @@ export const DEFAULT_PERMISOS_FORMULARIOS: PermisosFormulariosMap = {
     cargos: [],
     palabrasClaveCargo: ['ANALISTA GESTIÓN HUMANA', 'AUXILIAR TÉCNICO POSCOSECHA'],
     codigos: [],
-    codigosExcluidos: [],
-  },
-  'ingresos-seleccion': {
-    todos: false,
-    cargos: [],
-    palabrasClaveCargo: [],
-    codigos: ['8558', '2151'],
     codigosExcluidos: [],
   },
   'obsequio-visitantes': {
@@ -399,13 +386,6 @@ export function puedeVerSolicitudComunidad(
   permisosMap?: PermisosFormulariosMap | null
 ): boolean {
   return evaluarPermisoFormulario(trabajador, 'solicitud-comunidad', permisosMap);
-}
-
-export function puedeVerIngresosSeleccion(
-  trabajador?: TrabajadorMaestro | null,
-  permisosMap?: PermisosFormulariosMap | null
-): boolean {
-  return evaluarPermisoFormulario(trabajador, 'ingresos-seleccion', permisosMap);
 }
 
 export function puedeVerObsequioVisitantes(

@@ -6,7 +6,11 @@ import {
   callAppsScript,
   verificarAutorizacionEditorEstado,
 } from '../_lib/storage.js';
-import { resolverCorreosFijosForm } from './correos-autorizados.js';
+import {
+  resolverCorreosFijosForm,
+  resolverCorreosPorProductoForm,
+  resolverDestinatariosDesdeConfig,
+} from './correos-autorizados.js';
 
 const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso']);
 const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
@@ -79,9 +83,10 @@ function normalizarHoraEntrega(raw) {
 
 function inferirSedePorProducto(producto) {
   const p = String(producto || '').trim().toLowerCase();
+  if (p.includes('gypso')) return 'MG, HA';
   if (p === 'alstroemeria') return 'HA';
   if (p === 'clavel') return 'SC';
-  if (p.includes('rosa') || p === 'bouquet' || p.includes('gypso')) return 'MG';
+  if (p.includes('rosa') || p === 'bouquet') return 'MG';
   return '';
 }
 
@@ -208,15 +213,16 @@ export default async function handler(req, res) {
       // Reintento de envío de correo para solicitudes ya registradas (sin duplicar filas)
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const cfgCorreos = await resolverCorreosFijosForm('int-ext');
+        const prodRetry = String(itemsRetry[0]?.producto || body?.producto || '').trim();
+        const destProdRetry = await resolverCorreosPorProductoForm('int-ext', prodRetry);
         const candNotifItem =
           itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
             ? itemsRetry[0]?.notificado
             : '';
         const rawRetry =
-          cfgCorreos.soloFijos && cfgCorreos.correosTexto
-            ? cfgCorreos.correosTexto
-            : String(body?.correoNotificacion || candNotifItem || cfgCorreos.correosTexto || '').trim();
+          destProdRetry.soloFijos && destProdRetry.toTexto
+            ? destProdRetry.toTexto
+            : String(body?.correoNotificacion || candNotifItem || destProdRetry.toTexto || '').trim();
         const parsedRetry = parsearCorreos(rawRetry);
         if (!parsedRetry.esValido) {
           return res.status(400).json({
@@ -226,6 +232,7 @@ export default async function handler(req, res) {
           });
         }
         const correoRetry = parsedRetry.normalizado;
+        const ccRetry = destProdRetry.ccTexto || '';
         if (!driveCfg.webhookUrl) {
           return res.status(200).json({
             success: true,
@@ -233,6 +240,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: correoRetry,
+              cc: ccRetry,
               error: 'No hay URL de webhook de Google Apps Script configurada.',
             },
           });
@@ -241,6 +249,7 @@ export default async function handler(req, res) {
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_int_ext',
             correoDestino: correoRetry,
+            cc: ccRetry,
             items: itemsRetry,
           });
           return res.status(200).json({
@@ -249,6 +258,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: !!mailRes?.emailSent,
               to: mailRes?.to || correoRetry,
+              cc: mailRes?.cc || ccRetry,
               senderEmail: mailRes?.senderEmail || '',
               quotaRemaining:
                 typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
@@ -268,6 +278,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: correoRetry,
+              cc: ccRetry,
               error: formatearErrorCorreo(mailErr?.message || mailErr),
             },
           });
@@ -318,8 +329,22 @@ export default async function handler(req, res) {
           try {
             const sheetData = await callAppsScript(driveCfg.webhookUrl);
             if (sheetData?.supportsIntExtEstado === true) {
-              const cfgCorreosResp = await resolverCorreosFijosForm('int-ext', sheetData);
-              const correoCcResp = cfgCorreosResp.correosTexto || '';
+              const listaSheetIe = Array.isArray(sheetData?.solicitudesIntExt)
+                ? sheetData.solicitudesIntExt
+                : existentes;
+              const itemTargetIe = listaSheetIe.find(
+                (r) => String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()
+              );
+              const destResp = await resolverCorreosPorProductoForm(
+                'int-ext',
+                itemTargetIe?.producto || '',
+                sheetData
+              );
+              const correoCcResp = Array.from(
+                new Set(
+                  [...destResp.to, ...destResp.cc].map((c) => c.trim()).filter(Boolean)
+                )
+              ).join(', ');
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_int_ext',
                 id: idTarget,
@@ -328,7 +353,7 @@ export default async function handler(req, res) {
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
                 notificarCorreo: deberiaNotificar,
                 cc: correoCcResp,
-                replyTo: correoCcResp.split(',')[0]?.trim() || '',
+                replyTo: destResp.to[0] || correoCcResp.split(',')[0]?.trim() || '',
               });
               if (Array.isArray(updRes?.solicitudesIntExt)) {
                 existentes = updRes.solicitudesIntExt.map((r) =>
@@ -441,13 +466,19 @@ export default async function handler(req, res) {
             });
           }
 
-          const cfgCorreosResp = await resolverCorreosFijosForm('int-ext', sheetData);
-          const correoCcResp = cfgCorreosResp.correosTexto || '';
+          const destResp = await resolverCorreosPorProductoForm(
+            'int-ext',
+            itemResp?.producto || '',
+            sheetData
+          );
+          const correoCcResp = Array.from(
+            new Set([...destResp.to, ...destResp.cc].map((c) => c.trim()).filter(Boolean))
+          ).join(', ');
           const mailRes = await callAppsScript(driveCfg.webhookUrl, {
             action: 'notificar_respuesta_int_ext',
             item: itemResp,
             cc: correoCcResp,
-            replyTo: correoCcResp.split(',')[0]?.trim() || '',
+            replyTo: destResp.to[0] || correoCcResp.split(',')[0]?.trim() || '',
           });
           return res.status(200).json({
             success: true,
@@ -588,11 +619,12 @@ export default async function handler(req, res) {
       }
 
       const cfgCorreos = await resolverCorreosFijosForm('int-ext', sheetDataActual);
+      const destProducto = resolverDestinatariosDesdeConfig(cfgCorreos, itemsInput[0]?.producto);
       let rawCorreo = '';
-      if (cfgCorreos.soloFijos && cfgCorreos.correosTexto) {
-        rawCorreo = cfgCorreos.correosTexto;
+      if (cfgCorreos.soloFijos && destProducto.toTexto) {
+        rawCorreo = destProducto.toTexto;
       } else {
-        const inputCorreoRaw = inputCorreoManualRaw || cfgCorreos.correosTexto;
+        const inputCorreoRaw = inputCorreoManualRaw || destProducto.toTexto;
         if (inputCorreoRaw) {
           const parsedCorreo = parsearCorreos(inputCorreoRaw);
           if (!parsedCorreo.esValido) {
@@ -605,6 +637,10 @@ export default async function handler(req, res) {
           rawCorreo = parsedCorreo.normalizado;
         }
       }
+      const rawToSet = new Set(parsearCorreos(rawCorreo).correos.map((c) => c.toLowerCase()));
+      const rawCc = (destProducto.cc || [])
+        .filter((c) => !rawToSet.has(c.toLowerCase()))
+        .join(', ');
 
       const targetSheetIsEspeciales =
         sheetsSupported && intExtSheetName.toLowerCase() === 'especiales empresa';
@@ -671,6 +707,7 @@ export default async function handler(req, res) {
         requested: !!rawCorreo,
         sent: false,
         to: rawCorreo,
+        cc: rawCc,
         error: '',
         needsAppsScriptUpdate: false,
       };
@@ -681,12 +718,14 @@ export default async function handler(req, res) {
             const mailRes = await callAppsScript(driveCfg.webhookUrl, {
               action: 'notificar_int_ext',
               correoDestino: rawCorreo,
+              cc: rawCc,
               items: creadas,
             });
             emailNotification = {
               requested: true,
               sent: !!mailRes?.emailSent,
               to: mailRes?.to || rawCorreo,
+              cc: mailRes?.cc || rawCc,
               senderEmail: mailRes?.senderEmail || '',
               quotaRemaining:
                 typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
@@ -704,6 +743,7 @@ export default async function handler(req, res) {
               requested: true,
               sent: false,
               to: rawCorreo,
+              cc: rawCc,
               error: formatearErrorCorreo(mailErr?.message || mailErr),
               needsAppsScriptUpdate: false,
             };
@@ -713,6 +753,7 @@ export default async function handler(req, res) {
             requested: true,
             sent: false,
             to: rawCorreo,
+            cc: rawCc,
             error:
               'La versión activa de Google Apps Script aún no incluye el envío de correos (MailApp). Actualice el código desde Administración → Google Drive e implemente una Nueva versión.',
             needsAppsScriptUpdate: true,
@@ -722,6 +763,7 @@ export default async function handler(req, res) {
             requested: true,
             sent: false,
             to: rawCorreo,
+            cc: rawCc,
             error: 'No hay URL de webhook de Google Apps Script configurada para enviar el correo.',
             needsAppsScriptUpdate: false,
           };

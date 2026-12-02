@@ -33,7 +33,10 @@ import * as XLSX from 'xlsx';
 import { CorreoAutorizadoConfig, SolicitudComunidad, TrabajadorMaestro } from '../types';
 import { EmailNotificationResult, retryEmailSolicitudComunidadApi } from '../services/apiClient';
 import { getTodayString, formatDateSpanish, getISOWeekNumber } from '../utils/dateUtils';
-import { formatearCorreosFijos } from '../utils/correosAutorizados';
+import {
+  GRUPOS_PRODUCTO_CORREO_META,
+  resolverDestinatariosPorProductos,
+} from '../utils/correosAutorizados';
 import type { FotoCartaUpload } from './EspecialesPersonalForm';
 
 interface SolicitudComunidadFormProps {
@@ -88,9 +91,10 @@ const MODELO_CARTA_COMUNIDAD_PDF_URL =
 
 function inferirSedePorProducto(producto: string): string {
   const p = String(producto || '').trim().toLowerCase();
+  if (p.includes('gypso')) return 'MG, HA';
   if (p === 'alstroemeria') return 'HA';
   if (p === 'clavel') return 'SC';
-  if (p.includes('rosa') || p === 'bouquet' || p.includes('gypso')) return 'MG';
+  if (p.includes('rosa') || p === 'bouquet') return 'MG';
   return '';
 }
 
@@ -209,10 +213,13 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
   correosFijosConfig,
 }) => {
   const fechaSolicitud = getTodayString();
-  const correosFijosLista = correosFijosConfig?.correos || [];
-  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
-  const tieneCorreosFijosActivos =
-    correosFijosLista.length > 0 && correosFijosConfig?.soloFijos !== false;
+  const algunGrupoCorreosConfigurado = useMemo(
+    () =>
+      GRUPOS_PRODUCTO_CORREO_META.some(
+        (g) => (correosFijosConfig?.porProducto?.[g.key] || []).length > 0
+      ),
+    [correosFijosConfig]
+  );
 
   // Entidades con persistencia para opciones agregadas
   const [entidadesPersonalizadas, setEntidadesPersonalizadas] = useState<string[]>(() => {
@@ -272,9 +279,25 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
   const [recargandoTabla, setRecargandoTabla] = useState(false);
 
+  const productosSeleccionadosOrdenados = useMemo(
+    () => PRODUCTOS_SC.filter((p) => Object.prototype.hasOwnProperty.call(productosCantidades, p)),
+    [productosCantidades]
+  );
+
+  const destinosPorProducto = useMemo(
+    () => resolverDestinatariosPorProductos(correosFijosConfig, productosSeleccionadosOrdenados),
+    [correosFijosConfig, productosSeleccionadosOrdenados]
+  );
+  const correosFijosTexto = destinosPorProducto.toTexto;
+  const correosGerenciaCcTexto = destinosPorProducto.ccTexto;
+  const tieneCorreosFijosActivos =
+    destinosPorProducto.todosTienenDestinatario && correosFijosConfig?.soloFijos !== false;
+
   useEffect(() => {
     if (!tieneCorreosFijosActivos && correosFijosTexto) {
-      setCorreoNotificacion((prev) => (prev.trim() ? prev : correosFijosTexto));
+      setCorreoNotificacion(correosFijosTexto);
+    } else if (tieneCorreosFijosActivos) {
+      setCorreoNotificacion('');
     }
   }, [tieneCorreosFijosActivos, correosFijosTexto]);
 
@@ -325,10 +348,7 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
     return Math.max(maxNum + 1, solicitudesComunidad.length + 1);
   }, [solicitudesComunidad]);
 
-  const productosSeleccionadosOrdenados = useMemo(
-    () => PRODUCTOS_SC.filter((p) => Object.prototype.hasOwnProperty.call(productosCantidades, p)),
-    [productosCantidades]
-  );
+  // productosSeleccionadosOrdenados calculado arriba junto con destinosPorProducto
 
   const totalRamosSeleccionados = useMemo(() => {
     return productosSeleccionadosOrdenados.reduce((acc, prod) => {
@@ -553,7 +573,7 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(getTodayString());
     setCorreoConfirmacion('');
-    setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
+    setCorreoNotificacion('');
     setFotoCarta(null);
     setErrorFoto('');
     setErrores({});
@@ -588,23 +608,30 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
 
-      const listaSolicitudes: SolicitudComunidad[] = productosSeleccionadosOrdenados.map((prod, idx) => ({
-        id: `SC-${year}-${String(siguienteNumeroId + idx).padStart(3, '0')}`,
-        fechaSolicitud,
-        usuario: sesion.nombre.trim(),
-        entidad: entidadFinal,
-        motivo: motivoFinal,
-        sede: inferirSedePorProducto(prod),
-        producto: prod,
-        cantidad: Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1)),
-        semana: semanaStr,
-        fechaEntrega,
-        correoConfirmacion: correoConfirmacionLimpio,
-        estado: ESTADO_INICIAL_SC,
-        fotoCarta: '',
-        notificado: correoLimpio || 'Registrada',
-        creadoEn: Date.now() + idx,
-      }));
+      const listaSolicitudes: SolicitudComunidad[] = productosSeleccionadosOrdenados.map((prod, idx) => {
+        const destProd = resolverDestinatariosPorProductos(correosFijosConfig, [prod]);
+        const notificadoItem =
+          destProd.toTexto && correosFijosConfig?.soloFijos !== false
+            ? destProd.toTexto
+            : correoLimpio || destProd.toTexto || 'Registrada';
+        return {
+          id: `SC-${year}-${String(siguienteNumeroId + idx).padStart(3, '0')}`,
+          fechaSolicitud,
+          usuario: sesion.nombre.trim(),
+          entidad: entidadFinal,
+          motivo: motivoFinal,
+          sede: inferirSedePorProducto(prod),
+          producto: prod,
+          cantidad: Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1)),
+          semana: semanaStr,
+          fechaEntrega,
+          correoConfirmacion: correoConfirmacionLimpio,
+          estado: ESTADO_INICIAL_SC,
+          fotoCarta: '',
+          notificado: notificadoItem,
+          creadoEn: Date.now() + idx,
+        };
+      });
 
       const res = await onGuardarSolicitudComunidad(
         listaSolicitudes,
@@ -878,7 +905,13 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                   <div className="min-w-0 flex-1">
                     {emailResultado.sent ? (
                       <span>
-                        Notificación enviada a <strong className="break-all">{emailResultado.to}</strong>.
+                        Notificación enviada a <strong className="break-all">{emailResultado.to}</strong>
+                        {emailResultado.cc ? (
+                          <>
+                            {' '}(CC Gerencia: <strong className="break-all">{emailResultado.cc}</strong>)
+                          </>
+                        ) : null}
+                        .
                       </span>
                     ) : (
                       <span>
@@ -1842,13 +1875,45 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
               </label>
 
               {tieneCorreosFijosActivos ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#0a2958] break-all">
-                    {correosFijosTexto}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1.5">
+                  {destinosPorProducto.grupos.length > 1 ? (
+                    <div className="space-y-1">
+                      {destinosPorProducto.grupos.map((g) => (
+                        <div key={g.grupo} className="text-xs text-[#0a2958] break-all">
+                          <span className="font-bold">
+                            {g.productos.join(', ')}
+                            {g.sedeLabel ? ` (${g.sedeLabel})` : ''}:
+                          </span>{' '}
+                          <span className="font-extrabold">{g.to.join(', ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="block text-xs font-extrabold text-[#0a2958] break-all">
+                      Para: {correosFijosTexto}
+                    </span>
+                  )}
+                  {correosGerenciaCcTexto && (
+                    <span className="block text-[11px] font-bold text-slate-700 break-all">
+                      CC (Gerencia): {correosGerenciaCcTexto}
+                    </span>
+                  )}
+                  <span className="block text-[11px] text-slate-500 font-medium">
+                    Destinatarios fijos según el producto seleccionado.
                   </span>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    Destinatarios fijos configurados en Correos Autorizados.
+                </div>
+              ) : correosFijosConfig?.soloFijos !== false &&
+                productosSeleccionadosOrdenados.length === 0 &&
+                algunGrupoCorreosConfigurado ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
+                  <span className="block text-xs font-semibold text-slate-600">
+                    Seleccione uno o más productos para asignar automáticamente sus destinatarios autorizados.
                   </span>
+                  {correosGerenciaCcTexto && (
+                    <span className="block text-[11px] font-bold text-[#0a2958] break-all">
+                      CC (Gerencia): {correosGerenciaCcTexto}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1873,6 +1938,11 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                         : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
                     }`}
                   />
+                  {correosGerenciaCcTexto && (
+                    <p className="text-[11px] font-bold text-[#0a2958] mt-1">
+                      Copia (CC) automática a Gerencia: {correosGerenciaCcTexto}
+                    </p>
+                  )}
                   {errores.correoNotificacion && (
                     <p className="text-[11px] text-[#E60000] font-semibold mt-1">
                       {errores.correoNotificacion}

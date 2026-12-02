@@ -11,13 +11,24 @@ import {
   Lock,
   Unlock,
   Info,
+  Flower2,
+  CopyCheck,
+  Building2,
 } from 'lucide-react';
-import { CorreoAutorizadoFormKey, CorreosAutorizadosMap } from '../types';
+import {
+  CorreoAutorizadoConfig,
+  CorreoAutorizadoFormKey,
+  CorreosAutorizadosMap,
+  CorreosPorProductoMap,
+  GrupoProductoCorreoKey,
+} from '../types';
 import {
   FORMULARIOS_CORREOS_META,
+  GRUPOS_PRODUCTO_CORREO_META,
   DEFAULT_CORREOS_AUTORIZADOS,
   clonarCorreosAutorizados,
   parsearCorreosTexto,
+  unirCopiaGerenciaPorProducto,
 } from '../utils/correosAutorizados';
 
 interface CorreosAutorizadosPanelProps {
@@ -36,6 +47,50 @@ interface CorreosAutorizadosPanelProps {
   }>;
 }
 
+type InputKey =
+  | `to:${GrupoProductoCorreoKey}`
+  | `cc:${GrupoProductoCorreoKey}`;
+
+const EMPTY_INPUTS: Record<InputKey, string> = {
+  'to:alstroemeria': '',
+  'to:clavel': '',
+  'to:rosa-bouquet-gypso': '',
+  'cc:alstroemeria': '',
+  'cc:clavel': '',
+  'cc:rosa-bouquet-gypso': '',
+};
+
+function contarTotalCorreosConfig(cfg: CorreoAutorizadoConfig): number {
+  const unicos = new Set<string>();
+  for (const g of GRUPOS_PRODUCTO_CORREO_META) {
+    for (const c of cfg.porProducto?.[g.key] || []) {
+      unicos.add(c.toLowerCase());
+    }
+  }
+  return unicos.size;
+}
+
+function contarGruposConfigurados(cfg: CorreoAutorizadoConfig): number {
+  return GRUPOS_PRODUCTO_CORREO_META.filter((g) => (cfg.porProducto?.[g.key] || []).length > 0).length;
+}
+
+function contarGerenciasConfiguradas(cfg: CorreoAutorizadoConfig): number {
+  return GRUPOS_PRODUCTO_CORREO_META.filter(
+    (g) => (cfg.copiaGerenciaPorProducto?.[g.key] || []).length > 0
+  ).length;
+}
+
+function resumenGerenciasTexto(cfg: CorreoAutorizadoConfig): string {
+  const partes: string[] = [];
+  for (const g of GRUPOS_PRODUCTO_CORREO_META) {
+    const lista = cfg.copiaGerenciaPorProducto?.[g.key] || [];
+    if (lista.length > 0) {
+      partes.push(`${g.gerenciaLabel}: ${lista.join(', ')}`);
+    }
+  }
+  return partes.join(' | ');
+}
+
 export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = ({
   correosAutorizados,
   sheetsSupported = true,
@@ -47,8 +102,8 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
     clonarCorreosAutorizados(correosAutorizados)
   );
   const [formActivo, setFormActivo] = useState<CorreoAutorizadoFormKey>('especiales-personal');
-  const [nuevoCorreo, setNuevoCorreo] = useState('');
-  const [errorInputCorreo, setErrorInputCorreo] = useState('');
+  const [inputsCorreo, setInputsCorreo] = useState<Record<InputKey, string>>(EMPTY_INPUTS);
+  const [erroresInput, setErroresInput] = useState<Partial<Record<InputKey, string>>>({});
   const [guardando, setGuardando] = useState(false);
   const [restaurando, setRestaurando] = useState(false);
   const [mensaje, setMensaje] = useState<{
@@ -61,8 +116,8 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
   }, [correosAutorizados]);
 
   useEffect(() => {
-    setNuevoCorreo('');
-    setErrorInputCorreo('');
+    setInputsCorreo(EMPTY_INPUTS);
+    setErroresInput({});
   }, [formActivo]);
 
   const metaActivo = useMemo(
@@ -77,14 +132,10 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
     [borrador, correosAutorizados]
   );
 
-  const actualizarForm = (
-    updater: (
-      prev: CorreosAutorizadosMap[CorreoAutorizadoFormKey]
-    ) => CorreosAutorizadosMap[CorreoAutorizadoFormKey]
-  ) => {
+  const actualizarForm = (updater: (prev: CorreoAutorizadoConfig) => CorreoAutorizadoConfig) => {
     setBorrador((prev) => ({
       ...prev,
-      [formActivo]: updater(prev[formActivo] || { correos: [], soloFijos: true }),
+      [formActivo]: updater(prev[formActivo] || DEFAULT_CORREOS_AUTORIZADOS[formActivo]),
     }));
     setMensaje(null);
   };
@@ -96,45 +147,129 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
     }));
   };
 
-  const handleAgregarCorreos = () => {
-    const raw = nuevoCorreo.trim();
+  const handleAgregarCorreos = (target: InputKey) => {
+    const raw = (inputsCorreo[target] || '').trim();
     if (!raw) {
-      setErrorInputCorreo('Escriba al menos un correo electrónico válido.');
+      setErroresInput((prev) => ({
+        ...prev,
+        [target]: 'Escriba al menos un correo electrónico válido.',
+      }));
       return;
     }
 
     const parsed = parsearCorreosTexto(raw);
     if (parsed.invalidos.length > 0) {
-      setErrorInputCorreo(
-        `Correo(s) con formato inválido: ${parsed.invalidos.join(', ')}`
-      );
+      setErroresInput((prev) => ({
+        ...prev,
+        [target]: `Correo(s) con formato inválido: ${parsed.invalidos.join(', ')}`,
+      }));
       return;
     }
     if (parsed.correos.length === 0) {
-      setErrorInputCorreo('Escriba al menos un correo electrónico válido.');
+      setErroresInput((prev) => ({
+        ...prev,
+        [target]: 'Escriba al menos un correo electrónico válido.',
+      }));
       return;
     }
 
+    const [tipo, grupoKey] = target.split(':') as ['to' | 'cc', GrupoProductoCorreoKey];
+
     actualizarForm((prev) => {
-      const actuales = prev.correos || [];
+      if (tipo === 'cc') {
+        const actuales = prev.copiaGerenciaPorProducto?.[grupoKey] || [];
+        const setLower = new Set(actuales.map((c) => c.toLowerCase()));
+        const agregados = parsed.correos.filter((c) => !setLower.has(c.toLowerCase()));
+        const siguienteCcPorProducto: CorreosPorProductoMap = {
+          ...prev.copiaGerenciaPorProducto,
+          [grupoKey]: [...actuales, ...agregados],
+        };
+        return {
+          ...prev,
+          copiaGerenciaPorProducto: siguienteCcPorProducto,
+          copiaGerencia: unirCopiaGerenciaPorProducto(siguienteCcPorProducto),
+        };
+      }
+
+      const actuales = prev.porProducto?.[grupoKey] || [];
       const setLower = new Set(actuales.map((c) => c.toLowerCase()));
       const agregados = parsed.correos.filter((c) => !setLower.has(c.toLowerCase()));
       return {
         ...prev,
-        correos: [...actuales, ...agregados],
+        porProducto: {
+          ...prev.porProducto,
+          [grupoKey]: [...actuales, ...agregados],
+        },
       };
     });
-    setNuevoCorreo('');
-    setErrorInputCorreo('');
+
+    setInputsCorreo((prev) => ({ ...prev, [target]: '' }));
+    setErroresInput((prev) => {
+      const next = { ...prev };
+      delete next[target];
+      return next;
+    });
   };
 
-  const handleQuitarCorreo = (correoTarget: string) => {
-    actualizarForm((prev) => ({
-      ...prev,
-      correos: (prev.correos || []).filter(
-        (c) => c.toLowerCase() !== correoTarget.toLowerCase()
-      ),
-    }));
+  const handleQuitarCorreo = (target: InputKey, correoTarget: string) => {
+    const [tipo, grupoKey] = target.split(':') as ['to' | 'cc', GrupoProductoCorreoKey];
+
+    actualizarForm((prev) => {
+      if (tipo === 'cc') {
+        const actuales = prev.copiaGerenciaPorProducto?.[grupoKey] || [];
+        const siguienteCcPorProducto: CorreosPorProductoMap = {
+          ...prev.copiaGerenciaPorProducto,
+          [grupoKey]: actuales.filter((c) => c.toLowerCase() !== correoTarget.toLowerCase()),
+        };
+        return {
+          ...prev,
+          copiaGerenciaPorProducto: siguienteCcPorProducto,
+          copiaGerencia: unirCopiaGerenciaPorProducto(siguienteCcPorProducto),
+        };
+      }
+      const actuales = prev.porProducto?.[grupoKey] || [];
+      return {
+        ...prev,
+        porProducto: {
+          ...prev.porProducto,
+          [grupoKey]: actuales.filter((c) => c.toLowerCase() !== correoTarget.toLowerCase()),
+        },
+      };
+    });
+  };
+
+  const handleAplicarGerenciasATodos = () => {
+    const ccActiva: CorreosPorProductoMap = {
+      alstroemeria: [...(cfgActiva.copiaGerenciaPorProducto?.alstroemeria || [])],
+      clavel: [...(cfgActiva.copiaGerenciaPorProducto?.clavel || [])],
+      'rosa-bouquet-gypso': [...(cfgActiva.copiaGerenciaPorProducto?.['rosa-bouquet-gypso'] || [])],
+    };
+    const ccUnificada = unirCopiaGerenciaPorProducto(ccActiva);
+
+    setBorrador((prev) => {
+      const next = { ...prev };
+      for (const meta of FORMULARIOS_CORREOS_META) {
+        const cur = next[meta.key] || DEFAULT_CORREOS_AUTORIZADOS[meta.key];
+        next[meta.key] = {
+          ...cur,
+          copiaGerenciaPorProducto: {
+            alstroemeria: [...ccActiva.alstroemeria],
+            clavel: [...ccActiva.clavel],
+            'rosa-bouquet-gypso': [...ccActiva['rosa-bouquet-gypso']],
+          },
+          copiaGerencia: [...ccUnificada],
+        };
+      }
+      return next;
+    });
+
+    setMensaje({
+      tipo: 'success',
+      texto:
+        ccUnificada.length > 0
+          ? 'Se aplicaron las copias de Gerencia (HA, SC y MG) a los 4 formularios. Recuerde guardar los cambios.'
+          : 'Se limpiaron las copias de Gerencia en los 4 formularios. Recuerde guardar los cambios.',
+    });
   };
 
   const handleGuardarTodo = async () => {
@@ -147,13 +282,13 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
           setMensaje({
             tipo: 'warning',
             texto:
-              'Correos autorizados guardados en respaldo local. Para sincronizarlos en Google Sheets ("Correos Autorizados"), actualice Google Apps Script e implemente una Nueva versión.',
+              'Correos autorizados guardados en respaldo local. Para sincronizar las columnas por producto y copia a cada Gerencia (HA, SC, MG) en Google Sheets, actualice Google Apps Script e implemente una Nueva versión.',
           });
         } else {
           setMensaje({
             tipo: 'success',
             texto:
-              'Correos autorizados guardados y sincronizados correctamente en Google Drive y en la aplicación.',
+              'Correos autorizados por producto y copias por Gerencia (HA, SC, MG) guardados y sincronizados correctamente en Google Drive.',
           });
         }
       } else {
@@ -190,6 +325,11 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
     }
   };
 
+  const totalGruposActivos = contarGruposConfigurados(cfgActiva);
+  const totalCorreosProductos = contarTotalCorreosConfig(cfgActiva);
+  const totalGerenciasActivas = contarGerenciasConfiguradas(cfgActiva);
+  const resumenGerencias = resumenGerenciasTexto(cfgActiva);
+
   return (
     <div className="max-w-6xl mx-auto py-6 px-4 sm:px-6 space-y-6">
       {/* Encabezado */}
@@ -202,10 +342,10 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-[#0a2958]">
-                Correos Autorizados para Notificaciones
+                Correos Autorizados por Producto y Gerencia
               </h2>
               <p className="text-xs text-slate-600 mt-0.5 max-w-2xl">
-                Defina los correos electrónicos fijos o predeterminados para el envío de notificaciones y respuestas de cada formulario.
+                Defina los destinatarios (<strong>Para</strong>) y la copia a Gerencia (<strong>CC</strong>) independiente para cada producto: Gerencia HA (Alstroemeria y copia de Gypso), Gerencia SC (Clavel) y Gerencia MG (Rosa, Rosa Color, Rosa Roja, Bouquet y Gypso).
               </p>
             </div>
           </div>
@@ -257,8 +397,8 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
               <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                 <span>
-                  El webhook actual de Google Apps Script aún no tiene sincronización con la hoja{' '}
-                  <strong>Correos Autorizados</strong>. Los cambios se aplican inmediatamente desde el servidor y se sincronizarán al actualizar el script en Drive.
+                  El webhook actual de Google Apps Script aún no tiene sincronización con las columnas de copia por Gerencia (HA / SC / MG) en la hoja{' '}
+                  <strong>Correos Autorizados</strong>. Copie el script actualizado desde <strong>Google Drive</strong> e implemente una <strong>Nueva versión</strong>.
                 </span>
               </div>
             )}
@@ -276,7 +416,8 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
           {FORMULARIOS_CORREOS_META.map((meta) => {
             const cfg = borrador[meta.key] || DEFAULT_CORREOS_AUTORIZADOS[meta.key];
             const activo = formActivo === meta.key;
-            const totalCorreos = cfg.correos.length;
+            const gruposCfg = contarGruposConfigurados(cfg);
+            const gerenciasCfg = contarGerenciasConfiguradas(cfg);
             return (
               <button
                 key={meta.key}
@@ -295,16 +436,13 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
                       activo ? 'text-slate-200' : 'text-slate-500'
                     }`}
                   >
-                    {totalCorreos === 0
-                      ? 'Sin correos fijos configurados'
-                      : `${totalCorreos} correo${totalCorreos === 1 ? '' : 's'} configurado${
-                          totalCorreos === 1 ? '' : 's'
-                        }`}
+                    {gruposCfg === 0 ? 'Sin correos' : `${gruposCfg}/3 productos`}
+                    {gerenciasCfg > 0 ? ` · ${gerenciasCfg}/3 CC Gerencia` : ''}
                   </p>
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
-                    totalCorreos === 0
+                    gruposCfg === 0
                       ? activo
                         ? 'bg-white/15 text-slate-200'
                         : 'bg-slate-100 text-slate-500'
@@ -317,15 +455,15 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
                       : 'bg-amber-100 text-amber-800'
                   }`}
                 >
-                  {totalCorreos === 0 ? 'Manual' : cfg.soloFijos ? 'Solo fijos' : 'Editable'}
+                  {gruposCfg === 0 ? 'Manual' : cfg.soloFijos ? 'Solo fijos' : 'Editable'}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Columna derecha: Detalle de correos */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-6">
+        {/* Columna derecha: Detalle por producto y Gerencia */}
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h3 className="text-base font-extrabold text-[#0a2958]">{metaActivo.nombre}</h3>
@@ -342,10 +480,10 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
             </button>
           </div>
 
-          {/* Banner explicativo según configuración */}
+          {/* Banner explicativo */}
           <div
             className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-              cfgActiva.correos.length === 0
+              totalCorreosProductos === 0
                 ? 'bg-slate-50 border-slate-200 text-slate-700'
                 : cfgActiva.soloFijos
                 ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
@@ -354,22 +492,35 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
           >
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              {cfgActiva.correos.length === 0 ? (
+              {totalGruposActivos === 0 ? (
                 <span>
-                  No hay correos configurados para este formulario. Los usuarios deberán escribir manualmente los destinatarios en el campo <strong>Notificado</strong>.
+                  No hay destinatarios por producto configurados. Los usuarios deberán escribir manualmente los destinatarios en el campo <strong>Notificado</strong>
+                  {totalGerenciasActivas > 0 ? ` (${resumenGerencias}).` : '.'}
                 </span>
               ) : cfgActiva.soloFijos ? (
                 <span>
-                  El formulario usará automáticamente estos{' '}
-                  <strong>{cfgActiva.correos.length} correo(s) fijo(s)</strong> en modo solo lectura; los usuarios no podrán modificar los destinatarios.
+                  El formulario enviará automáticamente a los destinatarios del producto (<strong>{totalGruposActivos}/3 grupos configurados</strong>) en modo solo lectura
+                  {totalGerenciasActivas > 0
+                    ? `, con copia automática (CC) a la Gerencia de cada producto (${totalGerenciasActivas}/3 configuradas).`
+                    : '.'}
                 </span>
               ) : (
                 <span>
-                  El formulario precargará estos{' '}
-                  <strong>{cfgActiva.correos.length} correo(s)</strong> como sugerencia inicial en el campo <strong>Notificado</strong>, permitiendo editarlos antes de enviar.
+                  El formulario precargará los correos del producto como sugerencia editable en el campo <strong>Notificado</strong>
+                  {totalGerenciasActivas > 0
+                    ? ` y enviará copia (CC) a la Gerencia del producto (${totalGerenciasActivas}/3 configuradas).`
+                    : '.'}
                 </span>
               )}
             </div>
+          </div>
+
+          {/* Regla Gypso */}
+          <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/60 text-[#0a2958] text-xs flex items-start gap-2.5">
+            <Building2 className="w-4 h-4 shrink-0 mt-0.5 text-[#0a2958]" />
+            <span className="leading-relaxed">
+              <strong>Regla Gypso:</strong> Cuando se solicite <strong>Gypso</strong>, se notificará (Para / TO) únicamente a <strong>Destinatarios (Sede MG — Para / TO)</strong>, enviando copia automática (CC) a <strong>Gerencia MG</strong> y <strong>Gerencia HA</strong> sin duplicados.
+            </span>
           </div>
 
           {/* Interruptor: Solo correos fijos */}
@@ -385,7 +536,7 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
                   Bloquear como correos fijos en el formulario
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Si está activo y hay al menos un correo agregado, el destinatario queda fijo y en solo lectura para quien diligencia la solicitud.
+                  Si está activo y el producto seleccionado tiene destinatarios agregados, quedan fijos y en solo lectura para quien diligencia la solicitud.
                 </p>
               </div>
             </div>
@@ -407,79 +558,205 @@ export const CorreosAutorizadosPanel: React.FC<CorreosAutorizadosPanelProps> = (
             </button>
           </div>
 
-          {/* Agregar correos */}
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
-                <span>Correos destinatarios ({cfgActiva.correos.length})</span>
-              </label>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Agregue uno o varios correos electrónicos separados por coma (<code>,</code>) o punto y coma (<code>;</code>).
-              </p>
-            </div>
+          {/* Tarjetas por Producto y Gerencia */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-extrabold text-[#0a2958] uppercase tracking-wider flex items-center gap-1.5">
+                  <Flower2 className="w-3.5 h-3.5 text-[#E60000]" />
+                  <span>Destinatarios (Para) y Copia a Gerencia (CC) por Producto</span>
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Agregue uno o varios correos separados por coma (<code>,</code>) o punto y coma (<code>;</code>).
+                </p>
+              </div>
 
-            <div className="flex gap-2">
-              <input
-                type="text"
-                inputMode="email"
-                value={nuevoCorreo}
-                onChange={(e) => {
-                  setNuevoCorreo(e.target.value);
-                  if (errorInputCorreo) setErrorInputCorreo('');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAgregarCorreos();
-                  }
-                }}
-                placeholder="Ej. responsable@mg-consultores.com, copia@mg-consultores.com"
-                className={`flex-1 min-w-0 px-3.5 py-2.5 text-xs rounded-xl border font-medium outline-hidden ${
-                  errorInputCorreo
-                    ? 'border-rose-400 bg-rose-50/40 text-slate-900'
-                    : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
-                }`}
-              />
               <button
                 type="button"
-                onClick={handleAgregarCorreos}
-                className="px-4 py-2.5 rounded-xl bg-[#0a2958] hover:bg-[#0d346e] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                onClick={handleAplicarGerenciasATodos}
+                className="px-2.5 py-1.5 rounded-lg border border-[#0a2958]/25 bg-white hover:bg-[#0a2958] hover:text-white text-[#0a2958] text-[11px] font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Agregar</span>
+                <CopyCheck className="w-3.5 h-3.5" />
+                <span>Aplicar estas Gerencias (HA/SC/MG) a los 4 formularios</span>
               </button>
             </div>
 
-            {errorInputCorreo && (
-              <p className="text-[11px] font-semibold text-[#E60000]">{errorInputCorreo}</p>
-            )}
+            {GRUPOS_PRODUCTO_CORREO_META.map((grupoMeta) => {
+              const toKey: InputKey = `to:${grupoMeta.key}`;
+              const ccKey: InputKey = `cc:${grupoMeta.key}`;
+              const listaTo = cfgActiva.porProducto?.[grupoMeta.key] || [];
+              const listaCc = cfgActiva.copiaGerenciaPorProducto?.[grupoMeta.key] || [];
+              const errTo = erroresInput[toKey];
+              const errCc = erroresInput[ccKey];
 
-            <div className="flex flex-wrap gap-2 pt-1">
-              {cfgActiva.correos.length === 0 ? (
-                <span className="text-xs text-slate-400 italic">
-                  Sin correos configurados para este formulario.
-                </span>
-              ) : (
-                cfgActiva.correos.map((correo) => (
-                  <span
-                    key={correo}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a2958]/10 text-[#0a2958] text-xs font-bold border border-[#0a2958]/20"
-                  >
-                    <Mail className="w-3 h-3 shrink-0 text-[#0a2958]" />
-                    <span className="break-all">{correo}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleQuitarCorreo(correo)}
-                      className="p-0.5 rounded hover:text-[#E60000] cursor-pointer"
-                      aria-label={`Quitar correo ${correo}`}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </span>
-                ))
-              )}
-            </div>
+              return (
+                <div
+                  key={grupoMeta.key}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
+                    <div>
+                      <p className="text-xs font-extrabold text-[#0a2958] flex flex-wrap items-center gap-2">
+                        <span>{grupoMeta.nombre}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 text-[10px] font-bold">
+                          {grupoMeta.sedeLabel} · {grupoMeta.gerenciaLabel}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">{grupoMeta.subtitulo}</p>
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      {listaTo.length} Para · {listaCc.length} CC
+                    </span>
+                  </div>
+
+                  {/* Destinatarios (Para / TO) */}
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-extrabold text-[#0a2958] uppercase tracking-wide">
+                      Destinatarios ({grupoMeta.sedeLabel} — Para / TO)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="email"
+                        value={inputsCorreo[toKey]}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInputsCorreo((prev) => ({ ...prev, [toKey]: val }));
+                          if (errTo) {
+                            setErroresInput((prev) => {
+                              const next = { ...prev };
+                              delete next[toKey];
+                              return next;
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAgregarCorreos(toKey);
+                          }
+                        }}
+                        placeholder={`Destinatarios para ${grupoMeta.nombre}...`}
+                        className={`flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border font-medium bg-white outline-hidden ${
+                          errTo
+                            ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                            : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAgregarCorreos(toKey)}
+                        className="px-3.5 py-2 rounded-xl bg-[#0a2958] hover:bg-[#0d346e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Agregar</span>
+                      </button>
+                    </div>
+
+                    {errTo && <p className="text-[11px] font-semibold text-[#E60000]">{errTo}</p>}
+
+                    <div className="flex flex-wrap gap-2">
+                      {listaTo.length === 0 ? (
+                        <span className="text-[11px] text-slate-400 italic">
+                          Sin destinatarios asignados para este grupo.
+                        </span>
+                      ) : (
+                        listaTo.map((correo) => (
+                          <span
+                            key={correo}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0a2958]/10 text-[#0a2958] text-xs font-bold border border-[#0a2958]/20"
+                          >
+                            <Mail className="w-3 h-3 shrink-0 text-[#0a2958]" />
+                            <span className="break-all">{correo}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleQuitarCorreo(toKey, correo)}
+                              className="p-0.5 rounded hover:text-[#E60000] cursor-pointer"
+                              aria-label={`Quitar correo ${correo}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Copia a Gerencia (CC) */}
+                  <div className="pt-3 border-t border-slate-200/70 space-y-2">
+                    <label className="block text-[11px] font-extrabold text-[#0a2958] uppercase tracking-wide">
+                      Copia a {grupoMeta.gerenciaLabel} (CC)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="email"
+                        value={inputsCorreo[ccKey]}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInputsCorreo((prev) => ({ ...prev, [ccKey]: val }));
+                          if (errCc) {
+                            setErroresInput((prev) => {
+                              const next = { ...prev };
+                              delete next[ccKey];
+                              return next;
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAgregarCorreos(ccKey);
+                          }
+                        }}
+                        placeholder={`Correo(s) en copia para ${grupoMeta.gerenciaLabel}...`}
+                        className={`flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border font-medium bg-white outline-hidden ${
+                          errCc
+                            ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                            : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAgregarCorreos(ccKey)}
+                        className="px-3.5 py-2 rounded-xl border border-[#0a2958] bg-white hover:bg-[#0a2958] hover:text-white text-[#0a2958] text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Agregar CC</span>
+                      </button>
+                    </div>
+
+                    {errCc && <p className="text-[11px] font-semibold text-[#E60000]">{errCc}</p>}
+
+                    <div className="flex flex-wrap gap-2">
+                      {listaCc.length === 0 ? (
+                        <span className="text-[11px] text-slate-400 italic">
+                          Sin copia configurada para {grupoMeta.gerenciaLabel}.
+                        </span>
+                      ) : (
+                        listaCc.map((correo) => (
+                          <span
+                            key={correo}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[#0a2958] text-xs font-bold border border-[#0a2958]/25 shadow-2xs"
+                          >
+                            <span className="text-[10px] font-extrabold text-[#E60000]">CC</span>
+                            <span className="break-all">{correo}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleQuitarCorreo(ccKey, correo)}
+                              className="p-0.5 rounded hover:text-[#E60000] cursor-pointer"
+                              aria-label={`Quitar copia ${correo}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

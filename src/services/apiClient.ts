@@ -3,7 +3,6 @@ import {
   SolicitudIntExt,
   EspecialPersonal,
   SolicitudComunidad,
-  IngresoSeleccion,
   ObsequioVisitante,
   TrabajadorMaestro,
   FormularioPermisoKey,
@@ -66,6 +65,7 @@ export interface EmailNotificationResult {
   requested: boolean;
   sent: boolean;
   to: string;
+  cc?: string;
   senderEmail?: string;
   quotaRemaining?: number;
   error?: string;
@@ -463,41 +463,6 @@ export const notifyRespuestaIntExtApi = async (params: {
   };
 };
 
-export const updateEstadoIngresosSeleccionApi = async (params: {
-  id: string;
-  estado: EstadoSolicitudGeneral;
-  usuarioCodigo: string;
-  usuarioCargo: string;
-  usuarioNombre?: string;
-}): Promise<{
-  success: boolean;
-  id: string;
-  estado: EstadoSolicitudGeneral;
-  solicitudes?: IngresoSeleccion[];
-  pendingAppsScriptUpdate?: boolean;
-  error?: string;
-}> => {
-  const res = await fetch('/api/ingresos-seleccion', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'actualizar_estado',
-      ...params,
-    }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
-  }
-  return {
-    success: true,
-    id: data.id || params.id,
-    estado: data.estado || params.estado,
-    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
-    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
-  };
-};
-
 export const updateEstadoObsequioVisitantesApi = async (params: {
   id: string;
   estado: EstadoSolicitudGeneral;
@@ -700,104 +665,6 @@ export const retryEmailSolicitudComunidadApi = async (
   correoNotificacion: string
 ): Promise<EmailNotificationResult> => {
   const res = await fetch('/api/solicitud-comunidad', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'notificar',
-      items,
-      correoNotificacion,
-    }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (data?.emailNotification) return data.emailNotification;
-  return {
-    requested: true,
-    sent: false,
-    to: correoNotificacion,
-    error: data?.error || 'No se pudo reintentar el envío de correo.',
-  };
-};
-
-export const fetchIngresosSeleccionApi = async (): Promise<{
-  solicitudes: IngresoSeleccion[];
-  sheetsSupported: boolean;
-  supportsEmailNotification?: boolean;
-  source: string;
-  ingresosSeleccionSheetName?: string;
-  needsAppsScriptUpdate?: boolean;
-}> => {
-  try {
-    const res = await fetch('/api/ingresos-seleccion');
-    if (!res.ok) throw new Error('Error al consultar Ingresos Personal');
-    const data = await res.json();
-    return {
-      solicitudes: data.solicitudes || [],
-      sheetsSupported: !!data.sheetsSupported,
-      supportsEmailNotification: !!data.supportsEmailNotification,
-      source: data.source || 'local',
-      ingresosSeleccionSheetName: data.ingresosSeleccionSheetName || '',
-      needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
-    };
-  } catch (error) {
-    console.warn('Error consultando Ingresos Personal:', error);
-    return {
-      solicitudes: [],
-      sheetsSupported: false,
-      supportsEmailNotification: false,
-      source: 'error',
-      ingresosSeleccionSheetName: '',
-      needsAppsScriptUpdate: true,
-    };
-  }
-};
-
-export const createIngresosSeleccionApi = async (
-  solicitudOrList: IngresoSeleccion | IngresoSeleccion[],
-  correoNotificacion?: string
-): Promise<{
-  solicitud: IngresoSeleccion;
-  solicitudes: IngresoSeleccion[];
-  pendingAppsScriptUpdate?: boolean;
-  supportsEmailNotification?: boolean;
-  ingresosSeleccionSheetName?: string;
-  needsAppsScriptUpdate?: boolean;
-  emailNotification?: EmailNotificationResult;
-}> => {
-  const payload = Array.isArray(solicitudOrList)
-    ? { items: solicitudOrList, correoNotificacion: correoNotificacion || '' }
-    : { ...solicitudOrList, correoNotificacion: correoNotificacion || '' };
-
-  const res = await fetch('/api/ingresos-seleccion', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Error al guardar en Ingresos Personal');
-  }
-  const data = await res.json();
-  const solicitudes: IngresoSeleccion[] = Array.isArray(data.solicitudes)
-    ? data.solicitudes
-    : data.solicitud
-    ? [data.solicitud]
-    : [];
-  return {
-    solicitud: data.solicitud || solicitudes[0],
-    solicitudes,
-    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
-    supportsEmailNotification: !!data.supportsEmailNotification,
-    ingresosSeleccionSheetName: data.ingresosSeleccionSheetName || '',
-    needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
-    emailNotification: data.emailNotification,
-  };
-};
-
-export const retryEmailIngresosSeleccionApi = async (
-  items: IngresoSeleccion[],
-  correoNotificacion: string
-): Promise<EmailNotificationResult> => {
-  const res = await fetch('/api/ingresos-seleccion', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

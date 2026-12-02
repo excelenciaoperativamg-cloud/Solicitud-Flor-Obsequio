@@ -7,7 +7,6 @@ import solicitudesHandler from './_handlers/solicitudes.js';
 import solicitudesIntExtHandler from './_handlers/solicitudes-int-ext.js';
 import especialesPersonalHandler from './_handlers/especiales-personal.js';
 import solicitudComunidadHandler from './_handlers/solicitud-comunidad.js';
-import ingresosSeleccionHandler from './_handlers/ingresos-seleccion.js';
 import obsequioVisitantesHandler from './_handlers/obsequio-visitantes.js';
 import permisosHandler from './_handlers/permisos.js';
 import correosAutorizadosHandler from './_handlers/correos-autorizados.js';
@@ -47,7 +46,6 @@ export default async function handler(req, res) {
         '/api/solicitudes-int-ext',
         '/api/especiales-personal',
         '/api/solicitud-comunidad',
-        '/api/ingresos-seleccion',
         '/api/obsequio-visitantes',
         '/api/permisos',
         '/api/correos-autorizados',
@@ -73,7 +71,6 @@ export default async function handler(req, res) {
     req.params = { ...(req.params || {}), file: decodeURIComponent(file) };
     return solicitudesIntExtHandler(req, res);
   }
-  if (route === 'ingresos-seleccion') return ingresosSeleccionHandler(req, res);
   if (route === 'obsequio-visitantes') return obsequioVisitantesHandler(req, res);
   if (route === 'permisos') return permisosHandler(req, res);
   if (route === 'correos-autorizados') return correosAutorizadosHandler(req, res);

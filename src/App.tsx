@@ -10,7 +10,6 @@ import { SolicitudForm } from './components/SolicitudForm';
 import { SolicitudIntExtForm } from './components/SolicitudIntExtForm';
 import { EspecialesPersonalForm } from './components/EspecialesPersonalForm';
 import { SolicitudComunidadForm } from './components/SolicitudComunidadForm';
-import { IngresosSeleccionForm } from './components/IngresosSeleccionForm';
 import { ObsequioVisitantesForm } from './components/ObsequioVisitantesForm';
 import { ConsolidadoModule, ModuloConsolidadoKey } from './components/ConsolidadoModule';
 import { SolicitudesTable } from './components/SolicitudesTable';
@@ -25,7 +24,6 @@ import {
   SolicitudIntExt,
   EspecialPersonal,
   SolicitudComunidad,
-  IngresoSeleccion,
   ObsequioVisitante,
   TrabajadorMaestro,
   FormularioPermisoKey,
@@ -54,9 +52,6 @@ import {
   fetchSolicitudComunidadApi,
   createSolicitudComunidadApi,
   updateEstadoSolicitudComunidadApi,
-  fetchIngresosSeleccionApi,
-  createIngresosSeleccionApi,
-  updateEstadoIngresosSeleccionApi,
   fetchObsequioVisitantesApi,
   createObsequioVisitantesApi,
   updateEstadoObsequioVisitantesApi,
@@ -92,7 +87,6 @@ import {
   puedeVerSolicitudIntExt,
   puedeVerEspecialesPersonal,
   puedeVerSolicitudComunidad,
-  puedeVerIngresosSeleccion,
   puedeVerObsequioVisitantes,
   puedeVerConsolidado,
   setPermisosFormulariosCache,
@@ -160,12 +154,6 @@ export default function App() {
   const [scSheetActual, setScSheetActual] = useState<string>('');
   const [scNeedsAppsScriptUpdate, setScNeedsAppsScriptUpdate] = useState<boolean>(false);
 
-  const [ingresosSeleccion, setIngresosSeleccion] = useState<IngresoSeleccion[]>([]);
-  const [isSheetsSupported, setIsSheetsSupported] = useState<boolean>(true);
-  const [isEmailSupported, setIsEmailSupported] = useState<boolean>(true);
-  const [isSheetActual, setIsSheetActual] = useState<string>('');
-  const [isNeedsAppsScriptUpdate, setIsNeedsAppsScriptUpdate] = useState<boolean>(false);
-
   const [obsequioVisitantes, setObsequioVisitantes] = useState<ObsequioVisitante[]>([]);
   const [ovSheetsSupported, setOvSheetsSupported] = useState<boolean>(true);
   const [ovEmailSupported, setOvEmailSupported] = useState<boolean>(true);
@@ -193,7 +181,6 @@ export default function App() {
   const puedeVerIntExt = puedeVerSolicitudIntExt(sesion, permisosFormularios);
   const puedeVerEp = puedeVerEspecialesPersonal(sesion, permisosFormularios);
   const puedeVerComunidad = puedeVerSolicitudComunidad(sesion, permisosFormularios);
-  const puedeVerIngresos = puedeVerIngresosSeleccion(sesion, permisosFormularios);
   const puedeVerVisitantes = puedeVerObsequioVisitantes(sesion, permisosFormularios);
   const puedeVerConsolidadoTab = puedeVerConsolidado(sesion, permisosFormularios);
 
@@ -201,7 +188,6 @@ export default function App() {
     if (puedeVerPersonal) return 'formulario';
     if (puedeVerEp) return 'especiales-personal';
     if (puedeVerIntExt) return 'int-ext';
-    if (puedeVerIngresos) return 'ingresos-seleccion';
     if (puedeVerVisitantes) return 'obsequio-visitantes';
     if (puedeVerComunidad) return 'solicitud-comunidad';
     if (puedeVerConsolidadoTab) return 'consolidado';
@@ -212,7 +198,6 @@ export default function App() {
     puedeVerEp,
     puedeVerIntExt,
     puedeVerComunidad,
-    puedeVerIngresos,
     puedeVerVisitantes,
     puedeVerConsolidadoTab,
     puedeVerResumen,
@@ -245,7 +230,6 @@ export default function App() {
       (activeTab === 'int-ext' && puedeVerIntExt) ||
       (activeTab === 'especiales-personal' && puedeVerEp) ||
       (activeTab === 'solicitud-comunidad' && puedeVerComunidad) ||
-      (activeTab === 'ingresos-seleccion' && puedeVerIngresos) ||
       (activeTab === 'obsequio-visitantes' && puedeVerVisitantes) ||
       (activeTab === 'consolidado' && puedeVerConsolidadoTab) ||
       (activeTab === 'solicitudes' && puedeVerResumen) ||
@@ -268,7 +252,6 @@ export default function App() {
     puedeVerIntExt,
     puedeVerEp,
     puedeVerComunidad,
-    puedeVerIngresos,
     puedeVerVisitantes,
     puedeVerConsolidadoTab,
     activeTab,
@@ -349,12 +332,11 @@ export default function App() {
 
         if (cancelado) return;
 
-        const [solis, intExtRes, epRes, scRes, isRes, ovRes] = await Promise.all([
+        const [solis, intExtRes, epRes, scRes, ovRes] = await Promise.all([
           fetchSolicitudesApi(),
           fetchSolicitudesIntExtApi(),
           fetchEspecialesPersonalApi(),
           fetchSolicitudComunidadApi(),
-          fetchIngresosSeleccionApi(),
           fetchObsequioVisitantesApi(),
         ]);
 
@@ -383,13 +365,6 @@ export default function App() {
           setScEmailSupported(!!scRes.supportsEmailNotification);
           setScSheetActual(scRes.solicitudComunidadSheetName || '');
           setScNeedsAppsScriptUpdate(!!scRes.needsAppsScriptUpdate);
-        }
-        if (isRes && Array.isArray(isRes.solicitudes)) {
-          setIngresosSeleccion(isRes.solicitudes);
-          setIsSheetsSupported(isRes.sheetsSupported || isRes.source === 'sheets');
-          setIsEmailSupported(!!isRes.supportsEmailNotification);
-          setIsSheetActual(isRes.ingresosSeleccionSheetName || '');
-          setIsNeedsAppsScriptUpdate(!!isRes.needsAppsScriptUpdate);
         }
         if (ovRes && Array.isArray(ovRes.solicitudes)) {
           setObsequioVisitantes(ovRes.solicitudes);
@@ -432,7 +407,6 @@ export default function App() {
       'int-ext',
       'especiales-personal',
       'solicitud-comunidad',
-      'ingresos-seleccion',
       'obsequio-visitantes',
       'correos-autorizados',
     ]);
@@ -953,137 +927,6 @@ export default function App() {
     }
   };
 
-  const handleGuardarIngresoSeleccion = async (
-    nuevaOLista: IngresoSeleccion | IngresoSeleccion[],
-    correoNotificacion?: string
-  ): Promise<{
-    success: boolean;
-    error?: string;
-    solicitud?: IngresoSeleccion;
-    solicitudes?: IngresoSeleccion[];
-    pendingAppsScriptUpdate?: boolean;
-    ingresosSeleccionSheetName?: string;
-    needsAppsScriptUpdate?: boolean;
-    emailNotification?: EmailNotificationResult;
-  }> => {
-    try {
-      const res = await createIngresosSeleccionApi(nuevaOLista, correoNotificacion);
-      const guardadas = res.solicitudes.length > 0 ? res.solicitudes : [res.solicitud];
-      const idsGuardados = new Set(guardadas.map((g) => g.id));
-      setIngresosSeleccion((prev) => [
-        ...guardadas,
-        ...prev.filter((s) => !idsGuardados.has(s.id)),
-      ]);
-      const total = guardadas.length;
-      setIsSheetActual(res.ingresosSeleccionSheetName || '');
-      setIsNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
-      if (typeof res.supportsEmailNotification === 'boolean') {
-        setIsEmailSupported(res.supportsEmailNotification);
-      }
-
-      if (res.pendingAppsScriptUpdate || res.needsAppsScriptUpdate) {
-        setIsSheetsSupported(!res.pendingAppsScriptUpdate);
-        mostrarToast(
-          total > 1
-            ? `${total} registros guardados en respaldo local (actualice Apps Script para Ingresos Personal)`
-            : 'Guardado en respaldo local (actualice Apps Script para Ingresos Personal)'
-        );
-      } else if (res.emailNotification?.requested && res.emailNotification.sent) {
-        setIsSheetsSupported(true);
-        mostrarToast(
-          total > 1
-            ? `${total} registros guardados en Ingresos Personal y notificación enviada a ${res.emailNotification.to}`
-            : `Solicitud guardada en Ingresos Personal y notificación enviada a ${res.emailNotification.to}`
-        );
-      } else if (res.emailNotification?.requested && !res.emailNotification.sent) {
-        setIsSheetsSupported(true);
-        mostrarToast(
-          total > 1
-            ? `${total} registros guardados en Ingresos Personal (notificación por correo pendiente)`
-            : 'Solicitud guardada en Ingresos Personal (notificación por correo pendiente)'
-        );
-      } else {
-        setIsSheetsSupported(true);
-        mostrarToast(
-          total > 1
-            ? `${total} registros guardados en la hoja Ingresos Personal`
-            : 'Solicitud registrada en la hoja Ingresos Personal'
-        );
-      }
-
-      return {
-        success: true,
-        solicitud: guardadas[0],
-        solicitudes: guardadas,
-        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
-        ingresosSeleccionSheetName: res.ingresosSeleccionSheetName,
-        needsAppsScriptUpdate: res.needsAppsScriptUpdate,
-        emailNotification: res.emailNotification,
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: err.message || 'Error al guardar en Ingresos Personal',
-      };
-    }
-  };
-
-  const handleRecargarIngresosSeleccion = async () => {
-    const res = await fetchIngresosSeleccionApi();
-    setIngresosSeleccion(res.solicitudes || []);
-    setIsSheetsSupported(res.sheetsSupported || res.source === 'sheets');
-    setIsEmailSupported(!!res.supportsEmailNotification);
-    setIsSheetActual(res.ingresosSeleccionSheetName || '');
-    setIsNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
-  };
-
-  const handleActualizarEstadoIngresosSeleccion = async (
-    id: string,
-    estado: EstadoSolicitudGeneral
-  ): Promise<{
-    success: boolean;
-    error?: string;
-    pendingAppsScriptUpdate?: boolean;
-  }> => {
-    if (!sesion) {
-      return { success: false, error: 'No hay sesión activa.' };
-    }
-    try {
-      const res = await updateEstadoIngresosSeleccionApi({
-        id,
-        estado,
-        usuarioCodigo: sesion.codigo || '',
-        usuarioCargo: sesion.cargo || '',
-        usuarioNombre: sesion.nombre || '',
-      });
-      if (res.solicitudes && res.solicitudes.length > 0) {
-        setIngresosSeleccion(res.solicitudes);
-      } else {
-        setIngresosSeleccion((prev) =>
-          prev.map((item) =>
-            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
-              ? { ...item, estado }
-              : item
-          )
-        );
-      }
-      mostrarToast(
-        res.pendingAppsScriptUpdate
-          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
-          : `Estado de ${id} actualizado a ${estado}.`
-      );
-      return {
-        success: true,
-        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
-      };
-    }
-  };
-
   const handleGuardarObsequioVisitante = async (
     nuevaOLista: ObsequioVisitante | ObsequioVisitante[],
     correoNotificacion?: string
@@ -1219,7 +1062,6 @@ export default function App() {
     await Promise.allSettled([
       handleRecargarEspecialPersonal(),
       handleRecargarIntExt(),
-      handleRecargarIngresosSeleccion(),
       handleRecargarObsequioVisitantes(),
       handleRecargarSolicitudComunidad(),
     ]);
@@ -1248,8 +1090,6 @@ export default function App() {
         );
       case 'int-ext':
         return handleActualizarEstadoIntExt(id, estado, cantidadAprobada, notificarCorreo);
-      case 'ingresos-seleccion':
-        return handleActualizarEstadoIngresosSeleccion(id, estado);
       case 'obsequio-visitantes':
         return handleActualizarEstadoObsequioVisitantes(id, estado);
       case 'solicitud-comunidad':
@@ -1509,10 +1349,6 @@ export default function App() {
       setActiveTab(obtenerPrimeraTabPermitida());
       return;
     }
-    if (tab === 'ingresos-seleccion' && !puedeVerIngresos) {
-      setActiveTab(obtenerPrimeraTabPermitida());
-      return;
-    }
     if (tab === 'obsequio-visitantes' && !puedeVerVisitantes) {
       setActiveTab(obtenerPrimeraTabPermitida());
       return;
@@ -1573,7 +1409,6 @@ export default function App() {
           totalConsolidado={
             solicitudesEspecialesPersonal.length +
             solicitudesIntExt.length +
-            ingresosSeleccion.length +
             obsequioVisitantes.length +
             solicitudesComunidad.length
           }
@@ -1680,21 +1515,6 @@ export default function App() {
                 />
               )}
 
-              {puedeVerIngresos && activeTab === 'ingresos-seleccion' && (
-                <IngresosSeleccionForm
-                  sesion={sesion}
-                  ingresosSeleccion={ingresosSeleccion}
-                  sheetsSupported={isSheetsSupported}
-                  emailSupported={isEmailSupported}
-                  ingresosSeleccionSheetActual={isSheetActual}
-                  needsAppsScriptUpdate={isNeedsAppsScriptUpdate}
-                  onGuardarIngresoSeleccion={handleGuardarIngresoSeleccion}
-                  onRecargarIngresosSeleccion={handleRecargarIngresosSeleccion}
-                  onCerrarSesion={handleCerrarSesion}
-                  correosFijosConfig={correosAutorizados['ingresos-seleccion']}
-                />
-              )}
-
               {puedeVerVisitantes && activeTab === 'obsequio-visitantes' && (
                 <ObsequioVisitantesForm
                   sesion={sesion}
@@ -1716,7 +1536,6 @@ export default function App() {
                   permisosFormularios={permisosFormularios}
                   solicitudesEspecialesPersonal={solicitudesEspecialesPersonal}
                   solicitudesIntExt={solicitudesIntExt}
-                  ingresosSeleccion={ingresosSeleccion}
                   obsequioVisitantes={obsequioVisitantes}
                   solicitudesComunidad={solicitudesComunidad}
                   onRecargarConsolidado={handleRecargarConsolidado}

@@ -28,13 +28,6 @@ export const DEFAULT_PERMISOS_FORMULARIOS = {
     codigos: [],
     codigosExcluidos: [],
   },
-  'ingresos-seleccion': {
-    todos: false,
-    cargos: [],
-    palabrasClaveCargo: [],
-    codigos: ['8558', '2151'],
-    codigosExcluidos: [],
-  },
   'obsequio-visitantes': {
     todos: false,
     cargos: [],

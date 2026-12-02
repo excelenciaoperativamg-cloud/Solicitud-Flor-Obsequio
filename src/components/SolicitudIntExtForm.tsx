@@ -32,7 +32,10 @@ import {
 } from '../types';
 import { EmailNotificationResult, retryEmailIntExtApi } from '../services/apiClient';
 import { esAdministradorSistema } from '../utils/roles';
-import { formatearCorreosFijos } from '../utils/correosAutorizados';
+import {
+  GRUPOS_PRODUCTO_CORREO_META,
+  resolverDestinatariosPorProductos,
+} from '../utils/correosAutorizados';
 import {
   getTodayString,
   formatDateSpanish,
@@ -172,9 +175,10 @@ function obtenerNumSemanaIntExt(s: SolicitudIntExt): number {
 
 function inferirSedePorProducto(producto: string): string {
   const p = String(producto || '').trim().toLowerCase();
+  if (p.includes('gypso')) return 'MG, HA';
   if (p === 'alstroemeria') return 'HA';
   if (p === 'clavel') return 'SC';
-  if (p.includes('rosa') || p === 'bouquet' || p.includes('gypso')) return 'MG';
+  if (p.includes('rosa') || p === 'bouquet') return 'MG';
   return '';
 }
 
@@ -195,10 +199,13 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   const esAdminSistema = useMemo(() => esAdministradorSistema(sesion), [sesion]);
   const formularioHabilitado = ventanaEmpresa.abierto || esAdminSistema;
 
-  const correosFijosLista = correosFijosConfig?.correos || [];
-  const correosFijosTexto = formatearCorreosFijos(correosFijosConfig);
-  const tieneCorreosFijosActivos =
-    correosFijosLista.length > 0 && correosFijosConfig?.soloFijos !== false;
+  const algunGrupoCorreosConfigurado = useMemo(
+    () =>
+      GRUPOS_PRODUCTO_CORREO_META.some(
+        (g) => (correosFijosConfig?.porProducto?.[g.key] || []).length > 0
+      ),
+    [correosFijosConfig]
+  );
 
   // Mapa con máximo 1 producto seleccionado -> cantidad ingresada como string
   const [productosCantidades, setProductosCantidades] = useState<Record<string, string>>({});
@@ -236,9 +243,25 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
   const [recargandoTabla, setRecargandoTabla] = useState(false);
 
+  const productosSeleccionadosOrdenados = useMemo(
+    () => PRODUCTOS_INT_EXT.filter((p) => Object.prototype.hasOwnProperty.call(productosCantidades, p)),
+    [productosCantidades]
+  );
+
+  const destinosPorProducto = useMemo(
+    () => resolverDestinatariosPorProductos(correosFijosConfig, productosSeleccionadosOrdenados),
+    [correosFijosConfig, productosSeleccionadosOrdenados]
+  );
+  const correosFijosTexto = destinosPorProducto.toTexto;
+  const correosGerenciaCcTexto = destinosPorProducto.ccTexto;
+  const tieneCorreosFijosActivos =
+    destinosPorProducto.todosTienenDestinatario && correosFijosConfig?.soloFijos !== false;
+
   useEffect(() => {
     if (!tieneCorreosFijosActivos && correosFijosTexto) {
-      setCorreoNotificacion((prev) => (prev.trim() ? prev : correosFijosTexto));
+      setCorreoNotificacion(correosFijosTexto);
+    } else if (tieneCorreosFijosActivos) {
+      setCorreoNotificacion('');
     }
   }, [tieneCorreosFijosActivos, correosFijosTexto]);
 
@@ -273,10 +296,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     return Math.max(maxNum + 1, solicitudesIntExt.length + 1);
   }, [solicitudesIntExt]);
 
-  const productosSeleccionadosOrdenados = useMemo(
-    () => PRODUCTOS_INT_EXT.filter((p) => Object.prototype.hasOwnProperty.call(productosCantidades, p)),
-    [productosCantidades]
-  );
+  // productosSeleccionadosOrdenados calculado arriba junto con destinosPorProducto
 
   const totalRamosSeleccionados = useMemo(() => {
     return productosSeleccionadosOrdenados.reduce((acc, prod) => {
@@ -348,7 +368,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(getTodayString());
     setHoraEntrega('');
-    setCorreoNotificacion(!tieneCorreosFijosActivos && correosFijosTexto ? correosFijosTexto : '');
+    setCorreoNotificacion('');
     setObservacion('');
     setCorreoConfirmacion('');
     setErrores({});
@@ -636,6 +656,11 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                     <div>
                       <strong>Notificación enviada por correo:</strong> Se envió el detalle completo de la solicitud a{' '}
                       <span className="font-mono font-bold">{emailResultado.to}</span>
+                      {emailResultado.cc ? (
+                        <>
+                          {' '}(CC Gerencia: <span className="font-mono font-bold">{emailResultado.cc}</span>)
+                        </>
+                      ) : null}
                       {emailResultado.senderEmail ? (
                         <>
                           {' '}desde <span className="font-mono font-semibold">{emailResultado.senderEmail}</span>
@@ -1238,11 +1263,29 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 {tieneCorreosFijosActivos ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
                     <span className="block text-xs font-extrabold text-[#0a2958] break-all">
-                      {correosFijosTexto}
+                      Para: {correosFijosTexto}
                     </span>
+                    {correosGerenciaCcTexto && (
+                      <span className="block text-[11px] font-bold text-slate-700 break-all">
+                        CC (Gerencia): {correosGerenciaCcTexto}
+                      </span>
+                    )}
                     <span className="block text-[11px] text-slate-500 font-medium">
-                      Destinatarios fijos configurados en Correos Autorizados.
+                      Destinatarios fijos según el producto seleccionado.
                     </span>
+                  </div>
+                ) : correosFijosConfig?.soloFijos !== false &&
+                  productosSeleccionadosOrdenados.length === 0 &&
+                  algunGrupoCorreosConfigurado ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
+                    <span className="block text-xs font-semibold text-slate-600">
+                      Seleccione un producto para asignar automáticamente sus destinatarios autorizados.
+                    </span>
+                    {correosGerenciaCcTexto && (
+                      <span className="block text-[11px] font-bold text-[#0a2958] break-all">
+                        CC (Gerencia): {correosGerenciaCcTexto}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -1267,6 +1310,11 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                           : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
                       }`}
                     />
+                    {correosGerenciaCcTexto && (
+                      <p className="text-[11px] font-bold text-[#0a2958] mt-1">
+                        Copia (CC) automática a Gerencia: {correosGerenciaCcTexto}
+                      </p>
+                    )}
                     <p className="text-[11px] text-slate-500 mt-1">
                       Puede ingresar uno o varios correos separados por coma (<code className="font-mono font-bold text-slate-700">,</code>). Todos recibirán el detalle completo y quedarán registrados en la columna <strong>Notificado</strong>.
                     </p>

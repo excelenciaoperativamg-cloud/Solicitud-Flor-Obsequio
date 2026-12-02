@@ -41,11 +41,6 @@ const CONTEXTO_POR_TAB: Record<TabNavegacion, { seccion: string; modulo: string;
     modulo: 'Solicitud Comunidad',
     pagina: 'Formulario Solicitud Comunidad',
   },
-  'ingresos-seleccion': {
-    seccion: 'Gestión de Solicitudes',
-    modulo: 'Ingresos Personal',
-    pagina: 'Formulario Ingresos Personal',
-  },
   'obsequio-visitantes': {
     seccion: 'Gestión de Solicitudes',
     modulo: 'Obsequio Visitantes',

@@ -17,7 +17,6 @@ let cacheSolicitudes = null;
 let cacheSolicitudesIntExt = null;
 let cacheEspecialesPersonal = null;
 let cacheSolicitudComunidad = null;
-let cacheIngresosSeleccion = null;
 let cacheObsequioVisitantes = null;
 let cacheMaestro = null;
 let cacheConfig = null;
@@ -100,17 +99,6 @@ export function getSolicitudComunidadStorage() {
 export function saveSolicitudComunidadStorage(data) {
   cacheSolicitudComunidad = data;
   safeWrite('solicitud-comunidad.json', data);
-}
-
-export function getIngresosSeleccionStorage() {
-  if (cacheIngresosSeleccion) return cacheIngresosSeleccion;
-  cacheIngresosSeleccion = safeRead('ingresos-seleccion.json', []);
-  return cacheIngresosSeleccion;
-}
-
-export function saveIngresosSeleccionStorage(data) {
-  cacheIngresosSeleccion = data;
-  safeWrite('ingresos-seleccion.json', data);
 }
 
 export function getObsequioVisitantesStorage() {
