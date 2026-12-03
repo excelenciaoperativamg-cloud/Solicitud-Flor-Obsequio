@@ -2063,7 +2063,10 @@ function escribirEspecialPersonal(sheet, data) {
     if (h.indexOf("CORREO") !== -1 || h.indexOf("CONFIRMACI") !== -1) return data.correoConfirmacion || "";
     if (h.indexOf("CÉDULA") !== -1 || h.indexOf("CEDULA") !== -1 || h === "CC" || h.indexOf("DOCUMENTO") !== -1) return data.cedula || "";
     if (h.indexOf("NOMBRE") !== -1) return data.nombre || "";
-    if (h.indexOf("SEDE") !== -1) return data.sede || "";
+    if (h.indexOf("SEDE") !== -1) {
+      var sedeLimpia = String(data.sede || "").replace(/\bsede\b/gi, "").replace(/\s+/g, " ").trim();
+      return sedeLimpia || String(data.sede || "").trim();
+    }
     if (h.indexOf("PRODUCTO") !== -1) return data.producto || "";
     if (h.indexOf("COLOR") !== -1) return data.color || "";
     if (h.indexOf("CANTIDAD APROBAD") !== -1 || h.indexOf("CANT. APROBAD") !== -1) return cantAprobVal;

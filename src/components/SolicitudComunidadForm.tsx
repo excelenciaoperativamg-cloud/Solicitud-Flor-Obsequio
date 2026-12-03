@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Plus,
-  Printer,
   Copy,
   LogOut,
   Search,
@@ -1084,13 +1083,6 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" /> Imprimir
-              </button>
               <button
                 type="button"
                 onClick={() => {

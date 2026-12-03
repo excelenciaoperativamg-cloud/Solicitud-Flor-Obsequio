@@ -34,6 +34,13 @@ function normalizarDigitosComp(raw) {
   return String(raw || '').replace(/\D/g, '');
 }
 
+function limpiarPalabraSede(raw) {
+  return String(raw || '')
+    .replace(/\bsede\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function esEstadoPendienteAprobacion(estado) {
   return normalizarTextoComp(estado) === 'PENDIENTE APROBACION';
 }
@@ -665,7 +672,7 @@ export default async function handler(req, res) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(fechaSolStr) && /^\d{4}-\d{2}-\d{2}$/.test(fechaEntStr)) {
           const [sy, sm, sd] = fechaSolStr.split('-').map(Number);
           const minDate = new Date(sy, sm - 1, sd);
-          minDate.setDate(minDate.getDate() + 9);
+          minDate.setDate(minDate.getDate() + 7);
           const minStr = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(
             2,
             '0'
@@ -673,7 +680,7 @@ export default async function handler(req, res) {
           if (fechaEntStr < minStr) {
             return res.status(400).json({
               success: false,
-              error: `La fecha de entrega debe solicitarse con 10 días de anticipación (a partir del ${minStr}).`,
+              error: `La fecha de entrega debe solicitarse con 8 días de anticipación (a partir del ${minStr}).`,
             });
           }
         }
@@ -876,7 +883,7 @@ export default async function handler(req, res) {
           fechaSolicitud: String(item.fechaSolicitud || '').trim(),
           cedula: String(item.cedula).trim(),
           nombre: String(item.nombre).trim(),
-          sede: String(item.sede).trim(),
+          sede: limpiarPalabraSede(item.sede) || String(item.sede).trim(),
           producto: String(item.producto).trim(),
           color: colorNormalizadoItem,
           cantidad: cantidadNum,

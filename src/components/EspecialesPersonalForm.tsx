@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   AlertCircle,
   Plus,
-  Printer,
   Copy,
   LogOut,
   Search,
@@ -103,7 +102,7 @@ const MOTIVOS_BASE_EP = [
   'Bautismo',
   'Celebración Religiosa',
 ] as const;
-const DIAS_ANTICIPACION_OFFSET_EP = 9; // Día 10 contando desde la fecha de solicitud (ej. 23 nov -> 2 dic)
+const DIAS_ANTICIPACION_OFFSET_EP = 7; // Día 8 contando desde la fecha de solicitud (Mín. 8 días de anticipación)
 const CORREO_NOTIFICADO_FIJO_EP = 'angela.garcia@mg-consultores.com';
 const ESTADO_INICIAL_EP = 'Pendiente Aprobación';
 
@@ -135,6 +134,13 @@ function normalizarTextoComp(raw?: string): string {
     .toUpperCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function limpiarPalabraSede(raw?: string): string {
+  return String(raw || '')
+    .replace(/\bsede\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -265,7 +271,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const [mostrandoInputMotivo, setMostrandoInputMotivo] = useState(false);
   const [nuevoMotivoInput, setNuevoMotivoInput] = useState('');
 
-  // Fecha entrega (mínimo 10 días desde la solicitud), semana calculada, correo confirmación
+  // Fecha entrega (mínimo 8 días desde la solicitud), semana calculada, correo confirmación
   const [fechaEntrega, setFechaEntrega] = useState(() =>
     addDaysToDateString(getTodayString(), DIAS_ANTICIPACION_OFFSET_EP)
   );
@@ -378,7 +384,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
 
   const cedulaEfectiva = colaboradorSesion.cedula || normalizarDigitos(cedulaManual);
   const nombreBeneficiario = colaboradorSesion.nombre || '';
-  const sedeBeneficiario = colaboradorSesion.sede || '';
+  const sedeBeneficiario =
+    limpiarPalabraSede(colaboradorSesion.sede) || String(colaboradorSesion.sede || '').trim();
 
   const solicitudesVisiblesUsuario = useMemo(() => {
     if (verTodosRegistros) return solicitudesEspecialesPersonal;
@@ -714,7 +721,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     if (!fechaEntrega) {
       errs.fechaEntrega = 'Ingrese la fecha en la que requiere la flor.';
     } else if (fechaEntrega < fechaMinimaEntrega) {
-      errs.fechaEntrega = `La entrega debe solicitarse con 10 días de anticipación (a partir del ${formatShortDate(
+      errs.fechaEntrega = `La entrega debe solicitarse con 8 días de anticipación (a partir del ${formatShortDate(
         fechaMinimaEntrega
       )}).`;
     }
@@ -1228,13 +1235,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" /> Imprimir
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1902,7 +1902,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               </h3>
             </div>
 
-            {/* Motivo (lista desplegable), Fecha de Entrega (mínimo 10 días) y Semana */}
+            {/* Motivo (lista desplegable), Fecha de Entrega (mínimo 8 días) y Semana */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
               <div>
                 <label
@@ -2034,7 +2034,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <p className="text-[11px] text-slate-500 mt-1">
                   Ingrese la fecha en la que requiere la flor.{' '}
                   <span className="text-[#0a2958] font-semibold">
-                    (Mín. 10 días de anticipación).
+                    (Mín. 8 días de anticipación).
                   </span>
                 </p>
                 {errores.fechaEntrega && (

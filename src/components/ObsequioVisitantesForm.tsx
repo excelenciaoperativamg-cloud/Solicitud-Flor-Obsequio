@@ -8,7 +8,6 @@ import {
   Send,
   CheckCircle2,
   AlertTriangle,
-  Printer,
   Copy,
   LogOut,
   Search,
@@ -901,14 +900,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
             </div>
 
             <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-xs text-slate-700 flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Imprimir</span>
-              </button>
               <button
                 type="button"
                 onClick={() => {
