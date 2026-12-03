@@ -1,4 +1,10 @@
-import { getSolicitudesStorage, saveSolicitudesStorage, getDriveConfigStorage, callAppsScript } from '../_lib/storage.js';
+import {
+  getSolicitudesStorage,
+  saveSolicitudesStorage,
+  getDriveConfigStorage,
+  callAppsScript,
+  verificarAutorizacionEditorReclamoRamo,
+} from '../_lib/storage.js';
 
 function soloSemana(valor) {
   const m = String(valor || '').match(/(\d+)/);
@@ -7,6 +13,40 @@ function soloSemana(valor) {
 
 function soloSede(valor) {
   return String(valor || '').replace(/^sede\s+/i, '').trim();
+}
+
+function normalizarReclamoRamo(valor) {
+  const norm = String(valor || '').trim().toUpperCase();
+  if (norm === 'NO') return 'No';
+  return 'Si';
+}
+
+function extraerMesClaveFecha(valor) {
+  const txt = String(valor || '').trim();
+  if (!txt) return '';
+  const iso = txt.match(/^(\d{4})[-/](\d{1,2})/);
+  if (iso) {
+    return `${iso[1]}-${String(Number(iso[2])).padStart(2, '0')}`;
+  }
+  const latam = txt.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (latam) {
+    return `${latam[3]}-${String(Number(latam[2])).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function obtenerMesBogota(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(now);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    if (y && m) return `${y}-${m}`;
+  } catch {}
+  return now.toISOString().slice(0, 7);
 }
 
 function soloProducto(valor) {
@@ -57,6 +97,7 @@ function normalizarSolicitudDesdeSheet(s) {
     ? String(s.fechaEntrega).trim()
     : '';
   const prod = soloProducto(s?.producto);
+  const reclamo = normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado);
   return {
     ...s,
     semana: soloSemana(s?.semana),
@@ -65,6 +106,8 @@ function normalizarSolicitudDesdeSheet(s) {
     tipoProducto: s?.tipoProducto === 'bouquet' || prod.toLowerCase().includes('bouquet') ? 'bouquet' : 'ramo',
     cantidad: cantidadNum && !Number.isNaN(cantidadNum) ? cantidadNum : 1,
     fechaEntrega: fechaEntregaOk,
+    reclamoRamo: reclamo,
+    estado: reclamo,
     syncedToDrive: true,
   };
 }
@@ -96,12 +139,83 @@ function generarIdUnico(existentes, idSugerido) {
 
 export default async function handler(req, res) {
   try {
+    const driveCfg = getDriveConfigStorage();
+
     if (req.method === 'POST') {
       const nueva = req.body;
+
+      if (nueva?.action === 'actualizar_reclamo_ramo') {
+        if (!verificarAutorizacionEditorReclamoRamo(nueva?.usuarioCodigo, nueva?.usuarioCargo)) {
+          return res.status(403).json({
+            success: false,
+            error:
+              'Solo Auxiliares, Jefes, Directores de Poscosecha y Administradores pueden modificar Reclamo Ramo.',
+          });
+        }
+
+        const idTarget = String(nueva?.id || '').trim();
+        const rawReclamo = String(nueva?.reclamoRamo || nueva?.estado || '').trim();
+        if (!idTarget || !/^(si|sí|no)$/i.test(rawReclamo)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Debe indicar un Id válido y seleccionar Si o No en Reclamo Ramo.',
+          });
+        }
+        const reclamoFinal = normalizarReclamoRamo(rawReclamo);
+
+        let existentes = getSolicitudesStorage();
+        let pendingAppsScriptUpdate = false;
+
+        if (driveCfg.webhookUrl) {
+          try {
+            const sheetData = await callAppsScript(driveCfg.webhookUrl);
+            if (sheetData?.supportsReclamoRamo === true) {
+              const updRes = await callAppsScript(driveCfg.webhookUrl, {
+                action: 'actualizar_reclamo_ramo',
+                id: idTarget,
+                reclamoRamo: reclamoFinal,
+                actualizadoPor: String(nueva?.usuarioNombre || nueva?.usuarioCodigo || '').trim(),
+              });
+              if (Array.isArray(updRes?.solicitudes)) {
+                existentes = updRes.solicitudes.map(normalizarSolicitudDesdeSheet);
+              }
+            } else {
+              pendingAppsScriptUpdate = true;
+            }
+          } catch (updErr) {
+            pendingAppsScriptUpdate = true;
+            console.warn('[solicitudes] aviso actualizando Reclamo Ramo:', updErr?.message || updErr);
+          }
+        }
+
+        const actualizadas = existentes.map((s) => {
+          if (String(s?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
+            return {
+              ...s,
+              reclamoRamo: reclamoFinal,
+              estado: reclamoFinal,
+            };
+          }
+          return {
+            ...s,
+            reclamoRamo: normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado),
+            estado: normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado),
+          };
+        });
+        saveSolicitudesStorage(actualizadas);
+
+        return res.status(200).json({
+          success: true,
+          id: idTarget,
+          reclamoRamo: reclamoFinal,
+          solicitudes: actualizadas,
+          pendingAppsScriptUpdate,
+        });
+      }
+
       if (!nueva || !nueva.codigo || !nueva.nombre) {
         return res.status(400).json({ success: false, error: 'Faltan datos obligatorios' });
       }
-      const driveCfg = getDriveConfigStorage();
       if (!driveCfg.webhookUrl) {
         return res.status(400).json({
           success: false,
@@ -118,7 +232,7 @@ export default async function handler(req, res) {
       const categoriaNueva = categoriaCuotaProducto(prodLimpio, tipoProd);
       const fechaEntregaNueva = String(nueva.fechaEntrega || '').trim();
 
-      // Verificar disponibilidad real global por producto entre las 3 sedes antes de registrar
+      // Verificar disponibilidad real global por producto entre las 3 sedes y regla mensual de Reclamo Ramo
       let existentes = getSolicitudesStorage();
       try {
         const sheetData = await callAppsScript(driveCfg.webhookUrl);
@@ -128,6 +242,30 @@ export default async function handler(req, res) {
         }
       } catch (e) {
         console.warn('[solicitudes] validación usando caché local:', e?.message || e);
+      }
+
+      const codigoNorm = String(nueva.codigo || '').trim().toUpperCase();
+      const mesActual = extraerMesClaveFecha(nueva.fecha) || obtenerMesBogota();
+      const mesEntregaNueva = extraerMesClaveFecha(fechaEntregaNueva);
+      const mesesEvaluar = new Set([mesActual, mesEntregaNueva].filter(Boolean));
+      const incumplimientoMes = existentes.find((s) => {
+        if (String(s?.codigo || '').trim().toUpperCase() !== codigoNorm) return false;
+        const recl = normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado);
+        if (recl !== 'No') return false;
+        const mesFecha = extraerMesClaveFecha(s?.fecha);
+        const mesEntrega = extraerMesClaveFecha(s?.fechaEntrega);
+        return (
+          (mesFecha && mesesEvaluar.has(mesFecha)) ||
+          (mesEntrega && mesesEvaluar.has(mesEntrega))
+        );
+      });
+
+      if (incumplimientoMes) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'De acuerdo a la política de obsequio de flor, el trabajador que no reclame el ramo en la fecha correspondiente no podrá solicitar otro ramo durante el mismo mes',
+        });
       }
 
       if (fechaEntregaNueva) {
@@ -173,6 +311,7 @@ export default async function handler(req, res) {
       }
 
       const idFinal = generarIdUnico(existentes, nueva.id);
+      const reclamoInicial = normalizarReclamoRamo(nueva.reclamoRamo ?? nueva.estado ?? 'Si');
 
       const payload = {
         id: idFinal,
@@ -187,7 +326,8 @@ export default async function handler(req, res) {
         motivo: nueva.motivo || 'Obsequio',
         fechaEntrega: fechaEntregaNueva,
         remitente: nueva.remitente || '',
-        estado: nueva.estado || 'Registrada',
+        reclamoRamo: reclamoInicial,
+        estado: reclamoInicial,
       };
 
       await callAppsScript(driveCfg.webhookUrl, payload);
@@ -198,6 +338,8 @@ export default async function handler(req, res) {
         cantidad: cantidadNum,
         motivo: payload.motivo,
         fechaEntrega: payload.fechaEntrega,
+        reclamoRamo: reclamoInicial,
+        estado: reclamoInicial,
         syncedToDrive: true,
         guardadoEnServidor: true,
       };
@@ -206,7 +348,6 @@ export default async function handler(req, res) {
       saveSolicitudesStorage(solicitudes);
       return res.status(200).json({ success: true, solicitud: finalNueva });
     }
-    const driveCfg = getDriveConfigStorage();
     if (driveCfg.webhookUrl) {
       try {
         const data = await callAppsScript(driveCfg.webhookUrl);
@@ -219,7 +360,15 @@ export default async function handler(req, res) {
         console.warn('[solicitudes] lectura hoja:', e?.message || e);
       }
     }
-    return res.status(200).json({ success: true, solicitudes: getSolicitudesStorage(), source: 'cache' });
+    return res.status(200).json({
+      success: true,
+      solicitudes: getSolicitudesStorage().map((s) => ({
+        ...s,
+        reclamoRamo: normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado),
+        estado: normalizarReclamoRamo(s?.reclamoRamo ?? s?.estado),
+      })),
+      source: 'cache',
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message || 'Error en solicitudes' });
   }

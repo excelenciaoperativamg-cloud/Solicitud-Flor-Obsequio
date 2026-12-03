@@ -10,6 +10,7 @@ import {
   resolverCorreosFijosForm,
   resolverCorreosPorProductoForm,
   resolverDestinatariosDesdeConfig,
+  agruparItemsPorCorreoProducto,
 } from './correos-autorizados.js';
 
 const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso']);
@@ -213,26 +214,43 @@ export default async function handler(req, res) {
       // Reintento de envío de correo para solicitudes ya registradas (sin duplicar filas)
       if (body?.action === 'notificar') {
         const itemsRetry = Array.isArray(body?.items) ? body.items : [];
-        const prodRetry = String(itemsRetry[0]?.producto || body?.producto || '').trim();
-        const destProdRetry = await resolverCorreosPorProductoForm('int-ext', prodRetry);
+        const cfgRetry = await resolverCorreosFijosForm('int-ext');
         const candNotifItem =
           itemsRetry[0]?.notificado && !normalizarEstadoGeneral(itemsRetry[0]?.notificado)
             ? itemsRetry[0]?.notificado
             : '';
-        const rawRetry =
-          destProdRetry.soloFijos && destProdRetry.toTexto
-            ? destProdRetry.toTexto
-            : String(body?.correoNotificacion || candNotifItem || destProdRetry.toTexto || '').trim();
-        const parsedRetry = parsearCorreos(rawRetry);
-        if (!parsedRetry.esValido) {
+        const manualRetryRaw = String(body?.correoNotificacion || candNotifItem || '').trim();
+        let fallbackManual = '';
+        if (!cfgRetry.soloFijos && manualRetryRaw) {
+          const parsedRetry = parsearCorreos(manualRetryRaw);
+          if (!parsedRetry.esValido) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+            });
+          }
+          fallbackManual = parsedRetry.normalizado;
+        }
+        const gruposRetry = agruparItemsPorCorreoProducto(
+          itemsRetry,
+          cfgRetry,
+          fallbackManual
+        ).filter((g) => Boolean(g.to));
+        if (gruposRetry.length === 0) {
           return res.status(400).json({
             success: false,
             error:
               'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
           });
         }
-        const correoRetry = parsedRetry.normalizado;
-        const ccRetry = destProdRetry.ccTexto || '';
+        const correoRetry = Array.from(
+          new Set(gruposRetry.flatMap((g) => g.to.split(',').map((c) => c.trim()).filter(Boolean)))
+        ).join(', ');
+        const ccRetry = Array.from(
+          new Set(gruposRetry.flatMap((g) => (g.cc || '').split(',').map((c) => c.trim()).filter(Boolean)))
+        ).join(', ');
+
         if (!driveCfg.webhookUrl) {
           return res.status(200).json({
             success: true,
@@ -246,29 +264,41 @@ export default async function handler(req, res) {
           });
         }
         try {
-          const mailRes = await callAppsScript(driveCfg.webhookUrl, {
-            action: 'notificar_int_ext',
-            correoDestino: correoRetry,
-            cc: ccRetry,
-            items: itemsRetry,
-          });
+          let enviadosOk = 0;
+          const erroresEnvio = [];
+          let senderEmail = '';
+          let quotaRemaining;
+          for (const g of gruposRetry) {
+            const mailRes = await callAppsScript(driveCfg.webhookUrl, {
+              action: 'notificar_int_ext',
+              correoDestino: g.to,
+              cc: g.cc,
+              items: g.items,
+            });
+            if (mailRes?.senderEmail && !senderEmail) senderEmail = mailRes.senderEmail;
+            if (typeof mailRes?.quotaRemaining === 'number') quotaRemaining = mailRes.quotaRemaining;
+            if (mailRes?.emailSent) {
+              enviadosOk += 1;
+            } else {
+              erroresEnvio.push(
+                formatearErrorCorreo(
+                  mailRes?.emailError ||
+                    mailRes?.message ||
+                    'No se recibió confirmación del envío de correo desde Apps Script.'
+                )
+              );
+            }
+          }
           return res.status(200).json({
             success: true,
             emailNotification: {
               requested: true,
-              sent: !!mailRes?.emailSent,
-              to: mailRes?.to || correoRetry,
-              cc: mailRes?.cc || ccRetry,
-              senderEmail: mailRes?.senderEmail || '',
-              quotaRemaining:
-                typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
-              error: mailRes?.emailSent
-                ? ''
-                : formatearErrorCorreo(
-                    mailRes?.emailError ||
-                      mailRes?.message ||
-                      'No se recibió confirmación del envío de correo desde Apps Script.'
-                  ),
+              sent: enviadosOk > 0 && erroresEnvio.length === 0,
+              to: correoRetry,
+              cc: ccRetry,
+              senderEmail,
+              quotaRemaining,
+              error: erroresEnvio.join(' | '),
             },
           });
         } catch (mailErr) {
@@ -530,14 +560,7 @@ export default async function handler(req, res) {
       if (itemsInput.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'Debe seleccionar un producto para registrar en Solicitud Empresa.',
-        });
-      }
-
-      if (itemsInput.length > 1) {
-        return res.status(400).json({
-          success: false,
-          error: 'En Solicitud Empresa solo se permite seleccionar un producto por solicitud.',
+          error: 'Debe seleccionar al menos un producto y motivo para registrar en Solicitud Empresa.',
         });
       }
 
@@ -552,6 +575,7 @@ export default async function handler(req, res) {
       ).trim();
 
       for (const item of itemsInput) {
+        const cantCheck = Number(item?.cantidad);
         if (
           !item ||
           !item.codigo ||
@@ -559,11 +583,13 @@ export default async function handler(req, res) {
           !item.producto ||
           !item.motivo ||
           !item.fechaEntrega ||
-          !normalizarHoraEntrega(item.horaEntrega)
+          !normalizarHoraEntrega(item.horaEntrega) ||
+          !Number.isFinite(cantCheck) ||
+          cantCheck < 1
         ) {
           return res.status(400).json({
             success: false,
-            error: 'Faltan campos obligatorios para registrar en Solicitud Empresa.',
+            error: 'Faltan campos obligatorios (producto, motivo, cantidad, fecha y hora de entrega) en una de las solicitudes.',
           });
         }
         if (!PRODUCTOS_PERMITIDOS_INT_EXT.has(String(item.producto).trim())) {
@@ -619,28 +645,19 @@ export default async function handler(req, res) {
       }
 
       const cfgCorreos = await resolverCorreosFijosForm('int-ext', sheetDataActual);
-      const destProducto = resolverDestinatariosDesdeConfig(cfgCorreos, itemsInput[0]?.producto);
-      let rawCorreo = '';
-      if (cfgCorreos.soloFijos && destProducto.toTexto) {
-        rawCorreo = destProducto.toTexto;
-      } else {
-        const inputCorreoRaw = inputCorreoManualRaw || destProducto.toTexto;
-        if (inputCorreoRaw) {
-          const parsedCorreo = parsearCorreos(inputCorreoRaw);
-          if (!parsedCorreo.esValido) {
-            return res.status(400).json({
-              success: false,
-              error:
-                'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
-            });
-          }
-          rawCorreo = parsedCorreo.normalizado;
+
+      let rawCorreoFallback = '';
+      if (!cfgCorreos.soloFijos && inputCorreoManualRaw) {
+        const parsedCorreo = parsearCorreos(inputCorreoManualRaw);
+        if (!parsedCorreo.esValido) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Uno o más correos electrónicos de notificación no tienen un formato válido (sepárelos por coma).',
+          });
         }
+        rawCorreoFallback = parsedCorreo.normalizado;
       }
-      const rawToSet = new Set(parsearCorreos(rawCorreo).correos.map((c) => c.toLowerCase()));
-      const rawCc = (destProducto.cc || [])
-        .filter((c) => !rawToSet.has(c.toLowerCase()))
-        .join(', ');
 
       const VALID_INT_EXT_SHEET_NAMES = new Set(['especiales empresa', 'solicitud empresa']);
       const targetSheetIsEspeciales =
@@ -653,7 +670,13 @@ export default async function handler(req, res) {
       for (const item of itemsInput) {
         const cantidadNum = Math.max(1, Math.floor(Number(item.cantidad) || 1));
         const idFinal = generarIdIntExtUnico(existentesAcumulados, item.id);
-        const notificadoFinal = rawCorreo || String(item.notificado || 'Registrada').trim() || 'Registrada';
+        const destItem = resolverDestinatariosDesdeConfig(cfgCorreos, item.producto);
+        const notificadoItem =
+          (cfgCorreos.soloFijos && destItem.toTexto) ||
+          rawCorreoFallback ||
+          destItem.toTexto ||
+          String(item.notificado || 'Registrada').trim() ||
+          'Registrada';
         const estadoFinal = ESTADO_INICIAL_GENERAL;
 
         const payload = {
@@ -672,7 +695,7 @@ export default async function handler(req, res) {
           horaEntrega: normalizarHoraEntrega(item.horaEntrega),
           observacion: String(item.observacion || '').trim(),
           correoConfirmacion: String(item.correoConfirmacion || '').trim(),
-          notificado: notificadoFinal,
+          notificado: notificadoItem,
           estado: estadoFinal,
         };
 
@@ -703,58 +726,82 @@ export default async function handler(req, res) {
       const needsAppsScriptSheetUpdate =
         sheetsSupported && !VALID_INT_EXT_SHEET_NAMES.has(intExtSheetName.toLowerCase());
 
-      // Enviar una única notificación consolidada al correo corporativo indicado
+      // Agrupar notificaciones por destinatario (Para / CC) según el producto
+      const gruposEnvio = agruparItemsPorCorreoProducto(
+        creadas,
+        cfgCorreos,
+        rawCorreoFallback
+      ).filter((g) => Boolean(g.to));
+
+      const toTodosTexto = Array.from(
+        new Set(gruposEnvio.flatMap((g) => g.to.split(',').map((c) => c.trim()).filter(Boolean)))
+      ).join(', ');
+      const ccTodosTexto = Array.from(
+        new Set(gruposEnvio.flatMap((g) => (g.cc || '').split(',').map((c) => c.trim()).filter(Boolean)))
+      ).join(', ');
+
       let emailNotification = {
-        requested: !!rawCorreo,
+        requested: gruposEnvio.length > 0,
         sent: false,
-        to: rawCorreo,
-        cc: rawCc,
+        to: toTodosTexto,
+        cc: ccTodosTexto,
         error: '',
         needsAppsScriptUpdate: false,
       };
 
-      if (rawCorreo) {
+      if (gruposEnvio.length > 0) {
         if (driveCfg.webhookUrl && targetSheetIsEspeciales && supportsEmailNotification) {
-          try {
-            const mailRes = await callAppsScript(driveCfg.webhookUrl, {
-              action: 'notificar_int_ext',
-              correoDestino: rawCorreo,
-              cc: rawCc,
-              items: creadas,
-            });
-            emailNotification = {
-              requested: true,
-              sent: !!mailRes?.emailSent,
-              to: mailRes?.to || rawCorreo,
-              cc: mailRes?.cc || rawCc,
-              senderEmail: mailRes?.senderEmail || '',
-              quotaRemaining:
-                typeof mailRes?.quotaRemaining === 'number' ? mailRes.quotaRemaining : undefined,
-              error: mailRes?.emailSent
-                ? ''
-                : formatearErrorCorreo(
+          let enviadosOk = 0;
+          const erroresEnvio = [];
+          let senderEmail = '';
+          let quotaRemaining;
+          const toEnviados = [];
+          const ccEnviados = [];
+
+          for (const grupo of gruposEnvio) {
+            try {
+              const mailRes = await callAppsScript(driveCfg.webhookUrl, {
+                action: 'notificar_int_ext',
+                correoDestino: grupo.to,
+                cc: grupo.cc,
+                items: grupo.items,
+              });
+              if (mailRes?.senderEmail && !senderEmail) senderEmail = mailRes.senderEmail;
+              if (typeof mailRes?.quotaRemaining === 'number') quotaRemaining = mailRes.quotaRemaining;
+              if (mailRes?.emailSent) {
+                enviadosOk += 1;
+                if (mailRes?.to || grupo.to) toEnviados.push(mailRes?.to || grupo.to);
+                if (mailRes?.cc || grupo.cc) ccEnviados.push(mailRes?.cc || grupo.cc);
+              } else {
+                erroresEnvio.push(
+                  formatearErrorCorreo(
                     mailRes?.emailError ||
                       mailRes?.message ||
                       'No se recibió confirmación del envío de correo desde Apps Script.'
-                  ),
-              needsAppsScriptUpdate: false,
-            };
-          } catch (mailErr) {
-            emailNotification = {
-              requested: true,
-              sent: false,
-              to: rawCorreo,
-              cc: rawCc,
-              error: formatearErrorCorreo(mailErr?.message || mailErr),
-              needsAppsScriptUpdate: false,
-            };
+                  )
+                );
+              }
+            } catch (mailErr) {
+              erroresEnvio.push(formatearErrorCorreo(mailErr?.message || mailErr));
+            }
           }
+
+          emailNotification = {
+            requested: true,
+            sent: enviadosOk > 0 && erroresEnvio.length === 0,
+            to: Array.from(new Set(toEnviados.join(', ').split(',').map((c) => c.trim()).filter(Boolean))).join(', ') || toTodosTexto,
+            cc: Array.from(new Set(ccEnviados.join(', ').split(',').map((c) => c.trim()).filter(Boolean))).join(', ') || ccTodosTexto,
+            senderEmail,
+            quotaRemaining,
+            error: erroresEnvio.join(' | '),
+            needsAppsScriptUpdate: false,
+          };
         } else if (driveCfg.webhookUrl) {
           emailNotification = {
             requested: true,
             sent: false,
-            to: rawCorreo,
-            cc: rawCc,
+            to: toTodosTexto,
+            cc: ccTodosTexto,
             error:
               'La versión activa de Google Apps Script aún no incluye el envío de correos (MailApp). Actualice el código desde Administración → Google Drive e implemente una Nueva versión.',
             needsAppsScriptUpdate: true,
@@ -763,8 +810,8 @@ export default async function handler(req, res) {
           emailNotification = {
             requested: true,
             sent: false,
-            to: rawCorreo,
-            cc: rawCc,
+            to: toTodosTexto,
+            cc: ccTodosTexto,
             error: 'No hay URL de webhook de Google Apps Script configurada para enviar el correo.',
             needsAppsScriptUpdate: false,
           };

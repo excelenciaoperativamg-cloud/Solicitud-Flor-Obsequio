@@ -8,12 +8,14 @@ import {
   Check,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { SolicitudFlor, Sede } from '../types';
+import { SolicitudFlor, Sede, TrabajadorMaestro } from '../types';
 import {
   formatShortDate,
   getUpcomingFridays,
   getWeekLabel,
+  normalizarReclamoRamo,
 } from '../utils/dateUtils';
+import { puedeEditarReclamoRamo } from '../utils/roles';
 
 type CategoriaProducto =
   | 'Rosa (Rojo)'
@@ -55,6 +57,11 @@ interface SolicitudesTableProps {
   spreadsheetLink: string | null;
   onSincronizarConDrive: () => Promise<void>;
   isSyncing: boolean;
+  sesion?: TrabajadorMaestro | null;
+  onActualizarReclamoRamo?: (
+    id: string,
+    reclamoRamo: 'Si' | 'No'
+  ) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
@@ -63,12 +70,16 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
   spreadsheetLink,
   onSincronizarConDrive,
   isSyncing,
+  sesion,
+  onActualizarReclamoRamo,
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [productosSeleccionados, setProductosSeleccionados] = useState<CategoriaProducto[]>([]);
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const [filtroSemana, setFiltroSemana] = useState<string>('todas');
+  const [actualizandoIds, setActualizandoIds] = useState<Record<string, boolean>>({});
   const dropdownProductoRef = useRef<HTMLDivElement | null>(null);
+  const puedeCambiarReclamo = useMemo(() => puedeEditarReclamoRamo(sesion), [sesion]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -188,7 +199,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       'Sede',
       'Motivo',
       'Fecha Entrega',
-      'Estado',
+      'Reclamo Ramo',
     ];
     const rows = solicitudesFiltradas.map((s) => [
       s.id,
@@ -200,7 +211,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       s.sede,
       s.motivo,
       s.fechaEntrega,
-      s.estado,
+      normalizarReclamoRamo(s.reclamoRamo ?? s.estado),
     ]);
 
     const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
@@ -214,7 +225,7 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
       { wch: 12 }, // Sede
       { wch: 28 }, // Motivo
       { wch: 14 }, // Fecha Entrega
-      { wch: 14 }, // Estado
+      { wch: 14 }, // Reclamo Ramo
     ];
 
     const workbook = XLSX.utils.book_new();
@@ -480,52 +491,100 @@ export const SolicitudesTable: React.FC<SolicitudesTableProps> = ({
                 <th className="py-3 px-4">Producto</th>
                 <th className="py-3 px-4">Motivo</th>
                 <th className="py-3 px-4">Fecha Entrega</th>
+                <th className="py-3 px-4">Reclamo Ramo</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-400">
                     No se encontraron solicitudes con los filtros aplicados.
                   </td>
                 </tr>
               ) : (
-                solicitudesFiltradas.map((s, idx) => (
-                  <tr key={`${s.id}-${s.codigo}-${idx}`} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3 px-4 font-mono font-bold text-[#0a2958] whitespace-nowrap">
-                      {s.id}
-                    </td>
-                    <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                      {formatShortDate(s.fecha)}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap font-bold text-[#E60000]">
-                      {s.semana}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                      {s.codigo}
-                    </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
-                      {s.nombre}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
-                          s.tipoProducto === 'bouquet'
-                            ? 'bg-[#0a2958]/10 text-[#0a2958] border border-[#0a2958]/20'
-                            : 'bg-rose-50 text-rose-800 border border-rose-200'
-                        }`}
-                      >
-                        {s.producto}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 max-w-[170px] truncate" title={s.motivo}>
-                      {s.motivo}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap font-semibold text-slate-900">
-                      {formatShortDate(s.fechaEntrega)}
-                    </td>
-                  </tr>
-                ))
+                solicitudesFiltradas.map((s, idx) => {
+                  const reclamoVal = normalizarReclamoRamo(s.reclamoRamo ?? s.estado);
+                  const esSi = reclamoVal === 'Si';
+                  const guardandoFila = !!actualizandoIds[s.id];
+
+                  return (
+                    <tr key={`${s.id}-${s.codigo}-${idx}`} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3 px-4 font-mono font-bold text-[#0a2958] whitespace-nowrap">
+                        {s.id}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                        {formatShortDate(s.fecha)}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap font-bold text-[#E60000]">
+                        {s.semana}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {s.codigo}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-900">
+                        {s.nombre}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                            s.tipoProducto === 'bouquet'
+                              ? 'bg-[#0a2958]/10 text-[#0a2958] border border-[#0a2958]/20'
+                              : 'bg-rose-50 text-rose-800 border border-rose-200'
+                          }`}
+                        >
+                          {s.producto}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 max-w-[170px] truncate" title={s.motivo}>
+                        {s.motivo}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap font-semibold text-slate-900">
+                        {formatShortDate(s.fechaEntrega)}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {puedeCambiarReclamo && onActualizarReclamoRamo ? (
+                          <select
+                            aria-label={`Reclamo Ramo para ${s.id}`}
+                            value={reclamoVal}
+                            disabled={guardandoFila}
+                            onChange={async (e) => {
+                              const nuevoVal = e.target.value === 'No' ? 'No' : 'Si';
+                              if (nuevoVal === reclamoVal) return;
+                              setActualizandoIds((prev) => ({ ...prev, [s.id]: true }));
+                              try {
+                                await onActualizarReclamoRamo(s.id, nuevoVal);
+                              } finally {
+                                setActualizandoIds((prev) => ({ ...prev, [s.id]: false }));
+                              }
+                            }}
+                            className={`text-xs font-extrabold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
+                              esSi
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 focus:border-emerald-500'
+                                : 'bg-rose-50 text-rose-700 border-rose-200 focus:border-rose-500'
+                            }`}
+                          >
+                            <option value="Si" className="text-emerald-700 font-bold bg-white">
+                              Si
+                            </option>
+                            <option value="No" className="text-rose-700 font-bold bg-white">
+                              No
+                            </option>
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold ${
+                              esSi
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {reclamoVal}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

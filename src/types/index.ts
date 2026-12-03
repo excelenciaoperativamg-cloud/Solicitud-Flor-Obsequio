@@ -4,7 +4,13 @@ export type FlowerType = 'Rosa' | 'Clavel' | 'Alstroemeria' | 'Gypso';
 
 export type ProductType = 'ramo' | 'bouquet';
 
-export type SolicitudEstado = 'Registrada' | 'Aprobada' | 'Entregada' | 'Cancelada';
+export type SolicitudEstado =
+  | 'Si'
+  | 'No'
+  | 'Registrada'
+  | 'Aprobada'
+  | 'Entregada'
+  | 'Cancelada';
 
 export interface SolicitudFlor {
   id: string; // e.g. SFO-2026-001
@@ -23,6 +29,7 @@ export interface SolicitudFlor {
   fechaEntrega: string; // YYYY-MM-DD (fecha del viernes de entrega)
   remitente?: string;
   estado: SolicitudEstado;
+  reclamoRamo?: 'Si' | 'No';
   requiereAutorizacion?: boolean; // true si cantidad > límite por cargo
   autorizacionPoscosecha?: string; // nombre o código de quien autoriza
   syncedToDrive?: boolean;

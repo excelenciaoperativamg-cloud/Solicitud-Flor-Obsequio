@@ -20,6 +20,7 @@ import {
   Lock,
   AlertCircle,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
@@ -223,6 +224,19 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
 
   const [fechaEntrega, setFechaEntrega] = useState(getTodayString());
   const [horaEntrega, setHoraEntrega] = useState('');
+  const [requiereOtraSolicitud, setRequiereOtraSolicitud] = useState(false);
+  const [solicitudesAdicionales, setSolicitudesAdicionales] = useState<
+    Array<{
+      uid: string;
+      producto: string;
+      cantidad: string;
+      motivoSeleccionado: string;
+      mostrandoInputMotivo: boolean;
+      nuevoMotivoInput: string;
+      fechaEntrega: string;
+      horaEntrega: string;
+    }>
+  >([]);
   const [correoNotificacion, setCorreoNotificacion] = useState('');
   const [observacion, setObservacion] = useState('');
   const [correoConfirmacion, setCorreoConfirmacion] = useState('');
@@ -247,9 +261,21 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     [productosCantidades]
   );
 
+  const todosProductosSeleccionados = useMemo(() => {
+    const lista: string[] = [...productosSeleccionadosOrdenados];
+    if (requiereOtraSolicitud) {
+      for (const ad of solicitudesAdicionales) {
+        if (ad.producto && !lista.includes(ad.producto)) {
+          lista.push(ad.producto);
+        }
+      }
+    }
+    return lista;
+  }, [productosSeleccionadosOrdenados, requiereOtraSolicitud, solicitudesAdicionales]);
+
   const destinosPorProducto = useMemo(
-    () => resolverDestinatariosPorProductos(correosFijosConfig, productosSeleccionadosOrdenados),
-    [correosFijosConfig, productosSeleccionadosOrdenados]
+    () => resolverDestinatariosPorProductos(correosFijosConfig, todosProductosSeleccionados),
+    [correosFijosConfig, todosProductosSeleccionados]
   );
   const correosFijosTexto = destinosPorProducto.toTexto;
   const correosGerenciaCcTexto = destinosPorProducto.ccTexto;
@@ -298,11 +324,22 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   // productosSeleccionadosOrdenados calculado arriba junto con destinosPorProducto
 
   const totalRamosSeleccionados = useMemo(() => {
-    return productosSeleccionadosOrdenados.reduce((acc, prod) => {
+    const totalPrincipal = productosSeleccionadosOrdenados.reduce((acc, prod) => {
       const n = Number(productosCantidades[prod]);
       return acc + (!Number.isNaN(n) && n > 0 ? Math.floor(n) : 0);
     }, 0);
-  }, [productosSeleccionadosOrdenados, productosCantidades]);
+    const totalAdicionales = requiereOtraSolicitud
+      ? solicitudesAdicionales.reduce((acc, ad) => {
+          const n = Number(ad.cantidad);
+          return acc + (!Number.isNaN(n) && n > 0 ? Math.floor(n) : 0);
+        }, 0)
+      : 0;
+    return totalPrincipal + totalAdicionales;
+  }, [productosSeleccionadosOrdenados, productosCantidades, requiereOtraSolicitud, solicitudesAdicionales]);
+
+  const totalSolicitudesAEnviar =
+    (productosSeleccionadosOrdenados.length > 0 ? 1 : 0) +
+    (requiereOtraSolicitud ? solicitudesAdicionales.length : 0);
 
   const motivoFinal = mostrandoInputMotivo && nuevoMotivoInput.trim()
     ? nuevoMotivoInput.trim()
@@ -312,6 +349,104 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     const set = new Set<string>([...MOTIVOS_BASE_INT_EXT, ...motivosPersonalizados]);
     return Array.from(set);
   }, [motivosPersonalizados]);
+
+  const crearSolicitudAdicionalVacia = (productoPreseleccionado = '') => ({
+    uid: `ad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    producto: productoPreseleccionado,
+    cantidad: '1',
+    motivoSeleccionado: '',
+    mostrandoInputMotivo: false,
+    nuevoMotivoInput: '',
+    fechaEntrega: getTodayString(),
+    horaEntrega: '',
+  });
+
+  const activarOtraSolicitud = () => {
+    setRequiereOtraSolicitud(true);
+    setSolicitudesAdicionales((prev) =>
+      prev.length > 0 ? prev : [crearSolicitudAdicionalVacia(productosSeleccionadosOrdenados[0] || '')]
+    );
+  };
+
+  const desactivarOtraSolicitud = () => {
+    setRequiereOtraSolicitud(false);
+    setSolicitudesAdicionales([]);
+    setErrores((prev) => {
+      const next: Record<string, string> = {};
+      for (const k of Object.keys(prev)) {
+        if (!k.startsWith('ad_')) next[k] = prev[k];
+      }
+      return next;
+    });
+  };
+
+  const agregarFilaSolicitudAdicional = () => {
+    setRequiereOtraSolicitud(true);
+    setSolicitudesAdicionales((prev) => [
+      ...prev,
+      crearSolicitudAdicionalVacia(productosSeleccionadosOrdenados[0] || prev[prev.length - 1]?.producto || ''),
+    ]);
+  };
+
+  const eliminarFilaSolicitudAdicional = (uid: string) => {
+    setSolicitudesAdicionales((prev) => {
+      const restantes = prev.filter((item) => item.uid !== uid);
+      if (restantes.length === 0) {
+        setRequiereOtraSolicitud(false);
+      }
+      return restantes;
+    });
+    setErrores((prev) => {
+      const next: Record<string, string> = {};
+      for (const k of Object.keys(prev)) {
+        if (!k.startsWith('ad_')) next[k] = prev[k];
+      }
+      return next;
+    });
+  };
+
+  const actualizarCampoAdicional = (
+    uid: string,
+    campo: string,
+    valor: string | boolean
+  ) => {
+    setSolicitudesAdicionales((prev) =>
+      prev.map((item) => (item.uid === uid ? { ...item, [campo]: valor } : item))
+    );
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next[`ad_${uid}_${campo}`];
+      if (campo === 'motivoSeleccionado' || campo === 'nuevoMotivoInput') {
+        delete next[`ad_${uid}_motivo`];
+      }
+      return next;
+    });
+  };
+
+  const handleAgregarMotivoAdicional = (uid: string, nuevoTexto: string) => {
+    const limpio = nuevoTexto.trim();
+    if (!limpio) return;
+    if (!opcionesMotivoVisibles.some((m) => m.toLowerCase() === limpio.toLowerCase())) {
+      setMotivosPersonalizados((prev) => [...prev, limpio]);
+    }
+    setSolicitudesAdicionales((prev) =>
+      prev.map((item) =>
+        item.uid === uid
+          ? {
+              ...item,
+              motivoSeleccionado: limpio,
+              mostrandoInputMotivo: false,
+              nuevoMotivoInput: '',
+            }
+          : item
+      )
+    );
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next[`ad_${uid}_motivo`];
+      return next;
+    });
+  };
 
   const toggleProducto = (prod: string) => {
     setProductosCantidades((prev) => {
@@ -367,6 +502,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     setNuevoMotivoInput('');
     setFechaEntrega(getTodayString());
     setHoraEntrega('');
+    setRequiereOtraSolicitud(false);
+    setSolicitudesAdicionales([]);
     setCorreoNotificacion('');
     setObservacion('');
     setCorreoConfirmacion('');
@@ -397,6 +534,31 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     if (!motivoFinal) nuevos.motivo = 'Seleccione o agregue un motivo.';
     if (!fechaEntrega) nuevos.fechaEntrega = 'Seleccione la fecha de entrega.';
     if (!horaEntrega) nuevos.horaEntrega = 'Seleccione la hora de entrega.';
+
+    if (requiereOtraSolicitud) {
+      for (const ad of solicitudesAdicionales) {
+        if (!ad.producto) {
+          nuevos[`ad_${ad.uid}_producto`] = 'Seleccione el producto.';
+        }
+        const cantAd = Number(ad.cantidad);
+        if (!ad.cantidad || Number.isNaN(cantAd) || cantAd < 1 || !Number.isInteger(cantAd)) {
+          nuevos[`ad_${ad.uid}_cantidad`] = 'Ingrese una cantidad válida (mín. 1).';
+        }
+        const motivoAd =
+          ad.mostrandoInputMotivo && ad.nuevoMotivoInput.trim()
+            ? ad.nuevoMotivoInput.trim()
+            : ad.motivoSeleccionado.trim();
+        if (!motivoAd) {
+          nuevos[`ad_${ad.uid}_motivo`] = 'Seleccione o agregue un motivo.';
+        }
+        if (!ad.fechaEntrega) {
+          nuevos[`ad_${ad.uid}_fechaEntrega`] = 'Seleccione la fecha de entrega.';
+        }
+        if (!ad.horaEntrega) {
+          nuevos[`ad_${ad.uid}_horaEntrega`] = 'Seleccione la hora de entrega.';
+        }
+      }
+    }
 
     if (!tieneCorreosFijosActivos) {
       const { correos: correosValidos, invalidos: correosInvalidos } = parsearListaCorreos(
@@ -434,43 +596,88 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
     }
     if (!validar()) return;
 
+    const nuevosMotivosPorGuardar: string[] = [];
     if (mostrandoInputMotivo && nuevoMotivoInput.trim()) {
-      const limpio = nuevoMotivoInput.trim();
-      if (!opcionesMotivoVisibles.some((m) => m.toLowerCase() === limpio.toLowerCase())) {
-        setMotivosPersonalizados((prev) => [...prev, limpio]);
+      nuevosMotivosPorGuardar.push(nuevoMotivoInput.trim());
+    }
+    if (requiereOtraSolicitud) {
+      for (const ad of solicitudesAdicionales) {
+        if (ad.mostrandoInputMotivo && ad.nuevoMotivoInput.trim()) {
+          nuevosMotivosPorGuardar.push(ad.nuevoMotivoInput.trim());
+        }
       }
+    }
+    if (nuevosMotivosPorGuardar.length > 0) {
+      setMotivosPersonalizados((prev) => {
+        const next = [...prev];
+        for (const nm of nuevosMotivosPorGuardar) {
+          if (![...MOTIVOS_BASE_INT_EXT, ...next].some((m) => m.toLowerCase() === nm.toLowerCase())) {
+            next.push(nm);
+          }
+        }
+        return next;
+      });
     }
 
     setIsSubmitting(true);
     const year = new Date().getFullYear();
-    const semanaCalculada = fechaEntrega ? String(getISOWeekNumber(fechaEntrega)) : '';
     const ahora = Date.now();
-    const correoDestino = tieneCorreosFijosActivos
-      ? correosFijosTexto
-      : parsearListaCorreos(correoNotificacion).normalizado;
+    const correoManualLimpio = parsearListaCorreos(correoNotificacion).normalizado;
+    const correoConfirmacionLimpio = normalizarCorreoIndividual(correoConfirmacion).correo;
 
     const productoUnico = productosSeleccionadosOrdenados[0];
-    const correoConfirmacionLimpio = normalizarCorreoIndividual(correoConfirmacion).correo;
-    const registrosAEnviar: SolicitudIntExt[] = [
+    const solicitudesBorrador = [
       {
-        id: `SIE-${year}-${String(siguienteNumeroId).padStart(3, '0')}`,
-        fechaSolicitud,
-        codigo: sesion.codigo.trim(),
-        nombre: sesion.nombre.trim(),
-        sede: inferirSedePorProducto(productoUnico),
         producto: productoUnico,
         cantidad: Math.max(1, Math.floor(Number(productosCantidades[productoUnico]) || 1)),
         motivo: motivoFinal,
-        semana: semanaCalculada,
         fechaEntrega,
         horaEntrega,
+      },
+      ...(requiereOtraSolicitud
+        ? solicitudesAdicionales.map((ad) => ({
+            producto: ad.producto,
+            cantidad: Math.max(1, Math.floor(Number(ad.cantidad) || 1)),
+            motivo:
+              ad.mostrandoInputMotivo && ad.nuevoMotivoInput.trim()
+                ? ad.nuevoMotivoInput.trim()
+                : ad.motivoSeleccionado.trim(),
+            fechaEntrega: ad.fechaEntrega,
+            horaEntrega: ad.horaEntrega,
+          }))
+        : []),
+    ];
+
+    const registrosAEnviar: SolicitudIntExt[] = solicitudesBorrador.map((item, idx) => {
+      const destItem = resolverDestinatariosPorProductos(correosFijosConfig, [item.producto]);
+      const notificadoItem =
+        (correosFijosConfig?.soloFijos !== false && destItem.toTexto) ||
+        correoManualLimpio ||
+        correosFijosTexto ||
+        'Registrada';
+      return {
+        id: `SIE-${year}-${String(siguienteNumeroId + idx).padStart(3, '0')}`,
+        fechaSolicitud,
+        codigo: sesion.codigo.trim(),
+        nombre: sesion.nombre.trim(),
+        sede: inferirSedePorProducto(item.producto),
+        producto: item.producto,
+        cantidad: item.cantidad,
+        motivo: item.motivo,
+        semana: item.fechaEntrega ? String(getISOWeekNumber(item.fechaEntrega)) : '',
+        fechaEntrega: item.fechaEntrega,
+        horaEntrega: item.horaEntrega,
         observacion: observacion.trim(),
         correoConfirmacion: correoConfirmacionLimpio,
-        notificado: correoDestino || 'Registrada',
+        notificado: notificadoItem,
         estado: ESTADO_INICIAL_INT_EXT,
-        creadoEn: ahora,
-      },
-    ];
+        creadoEn: ahora + idx,
+      };
+    });
+
+    const correoDestino = tieneCorreosFijosActivos
+      ? correosFijosTexto
+      : correoManualLimpio;
 
     try {
       const res = await onGuardarSolicitudIntExt(registrosAEnviar, correoDestino);
@@ -625,7 +832,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               <p className="text-xs text-slate-600">
                 {solicitudesExitosas.length > 1 ? (
                   <>
-                    Se registraron <strong>{solicitudesExitosas.length} productos</strong> por separado en{' '}
+                    Se registraron <strong>{solicitudesExitosas.length} solicitudes</strong> por separado en{' '}
                     <strong>Solicitud Empresa</strong>.
                   </>
                 ) : (
@@ -751,27 +958,55 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                       {primeraExitosa.cantidad} ramos
                     </span>
                   </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Motivo:</span>
+                    <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Semana:</span>
+                    <span className="font-bold text-[#E60000]">
+                      Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Fecha Entrega:</span>
+                    <span className="font-semibold text-slate-900">
+                      {formatDateSpanish(primeraExitosa.fechaEntrega)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Hora Entrega:</span>
+                    <span className="font-semibold font-mono text-[#0a2958]">
+                      {primeraExitosa.horaEntrega || '—'}
+                    </span>
+                  </div>
                 </>
               ) : (
                 <div className="pt-1 pb-1">
                   <span className="text-slate-500 block mb-1.5 font-semibold">
-                    Detalle por producto (un registro por producto):
+                    Detalle por solicitud (guardadas por separado):
                   </span>
-                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                  <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
                     <table className="w-full text-[11px] text-left">
                       <thead className="bg-slate-100 text-slate-600 font-bold">
                         <tr>
-                          <th className="py-1.5 px-2.5">Id</th>
-                          <th className="py-1.5 px-2.5">Producto</th>
-                          <th className="py-1.5 px-2.5 text-right">Cantidad</th>
+                          <th className="py-1.5 px-2">Id</th>
+                          <th className="py-1.5 px-2">Producto</th>
+                          <th className="py-1.5 px-2">Motivo</th>
+                          <th className="py-1.5 px-2">Entrega</th>
+                          <th className="py-1.5 px-2">Hora</th>
+                          <th className="py-1.5 px-2 text-right">Cant.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {solicitudesExitosas.map((item) => (
                           <tr key={item.id}>
-                            <td className="py-1.5 px-2.5 font-mono font-bold text-[#0a2958]">{item.id}</td>
-                            <td className="py-1.5 px-2.5 font-semibold text-slate-800">{item.producto}</td>
-                            <td className="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold text-[#0a2958]">
+                            <td className="py-1.5 px-2 font-mono font-bold text-[#0a2958] whitespace-nowrap">{item.id}</td>
+                            <td className="py-1.5 px-2 font-semibold text-slate-800 whitespace-nowrap">{item.producto}</td>
+                            <td className="py-1.5 px-2 text-slate-700">{item.motivo}</td>
+                            <td className="py-1.5 px-2 whitespace-nowrap text-slate-700">{item.fechaEntrega}</td>
+                            <td className="py-1.5 px-2 font-mono whitespace-nowrap text-[#0a2958]">{item.horaEntrega || '—'}</td>
+                            <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-[#0a2958]">
                               {item.cantidad}
                             </td>
                           </tr>
@@ -779,10 +1014,10 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                       </tbody>
                       <tfoot className="bg-slate-50 border-t border-slate-200 font-extrabold text-[#0a2958]">
                         <tr>
-                          <td colSpan={2} className="py-1.5 px-2.5">
-                            Total ramos ({solicitudesExitosas.length} registros)
+                          <td colSpan={5} className="py-1.5 px-2">
+                            Total ramos ({solicitudesExitosas.length} solicitudes)
                           </td>
-                          <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
+                          <td className="py-1.5 px-2 text-right font-mono tabular-nums">
                             {totalExitosaRamos}
                           </td>
                         </tr>
@@ -792,28 +1027,6 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-between">
-                <span className="text-slate-500">Motivo:</span>
-                <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Semana:</span>
-                <span className="font-bold text-[#E60000]">
-                  Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Fecha Entrega:</span>
-                <span className="font-semibold text-slate-900">
-                  {formatDateSpanish(primeraExitosa.fechaEntrega)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Hora Entrega:</span>
-                <span className="font-semibold font-mono text-[#0a2958]">
-                  {primeraExitosa.horaEntrega || '—'}
-                </span>
-              </div>
               <div className="flex justify-between items-center gap-3">
                 <span className="text-slate-500 shrink-0">Estado:</span>
                 <span className="font-extrabold text-amber-700 text-right">
@@ -971,7 +1184,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               </div>
               {productosSeleccionadosOrdenados.length > 0 && (
                 <span className="text-[11px] font-bold text-[#0a2958] bg-[#0a2958]/10 px-2.5 py-1 rounded-lg">
-                  {productosSeleccionadosOrdenados[0]} · Total:{' '}
+                  {totalSolicitudesAEnviar}{' '}
+                  {totalSolicitudesAEnviar === 1 ? 'solicitud' : 'solicitudes'} · Total:{' '}
                   <strong className="font-mono tabular-nums">
                     {totalRamosSeleccionados} ramos
                   </strong>
@@ -1244,6 +1458,297 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
               </div>
             </div>
 
+            {/* Adición: ¿Requiere otra solicitud? */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-xs font-extrabold text-[#0a2958]">
+                    ¿Requiere otra solicitud?
+                  </h4>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Si necesita solicitar flor para otros motivos, fechas, horas o cantidades, agréguelas aquí y se guardarán por separado.
+                  </p>
+                </div>
+                <div className="inline-flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={desactivarOtraSolicitud}
+                    aria-pressed={!requiereOtraSolicitud}
+                    className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                      !requiereOtraSolicitud
+                        ? 'bg-[#0a2958] text-white border-[#0a2958]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:border-[#0a2958]/40'
+                    }`}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    onClick={activarOtraSolicitud}
+                    aria-pressed={requiereOtraSolicitud}
+                    className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                      requiereOtraSolicitud
+                        ? 'bg-[#0a2958] text-white border-[#0a2958]'
+                        : 'bg-white text-[#0a2958] border-[#0a2958]/40 hover:bg-[#0a2958]/5'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Sí, agregar otra solicitud</span>
+                  </button>
+                </div>
+              </div>
+
+              {requiereOtraSolicitud && (
+                <div className="space-y-3 pt-2 border-t border-slate-200/80">
+                  {solicitudesAdicionales.map((ad, idx) => {
+                    const errProd = errores[`ad_${ad.uid}_producto`];
+                    const errCant = errores[`ad_${ad.uid}_cantidad`];
+                    const errMot = errores[`ad_${ad.uid}_motivo`];
+                    const errFecha = errores[`ad_${ad.uid}_fechaEntrega`];
+                    const errHora = errores[`ad_${ad.uid}_horaEntrega`];
+                    return (
+                      <div
+                        key={ad.uid}
+                        className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                          <span className="text-xs font-extrabold text-[#0a2958]">
+                            Solicitud adicional #{idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => eliminarFilaSolicitudAdicional(ad.uid)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Quitar</span>
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Producto <span className="text-[#E60000]">*</span>
+                            </label>
+                            <div className="relative">
+                              <select
+                                value={ad.producto}
+                                onChange={(e) =>
+                                  actualizarCampoAdicional(ad.uid, 'producto', e.target.value)
+                                }
+                                className={`w-full appearance-none pl-3 pr-8 py-2 text-xs rounded-xl border font-bold bg-white outline-hidden cursor-pointer ${
+                                  errProd
+                                    ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                                    : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                                }`}
+                              >
+                                <option value="">Seleccione producto…</option>
+                                {PRODUCTOS_INT_EXT.map((prod) => (
+                                  <option key={prod} value={prod}>
+                                    {prod}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                            {errProd && (
+                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">{errProd}</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Cantidad <span className="text-[#E60000]">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              value={ad.cantidad}
+                              onChange={(e) =>
+                                actualizarCampoAdicional(
+                                  ad.uid,
+                                  'cantidad',
+                                  e.target.value.replace(/\D/g, '')
+                                )
+                              }
+                              placeholder="Ej: 10"
+                              className={`w-full px-3 py-2 text-xs rounded-xl border font-mono font-bold text-[#0a2958] bg-white outline-hidden ${
+                                errCant
+                                  ? 'border-rose-400 bg-rose-50/40'
+                                  : 'border-slate-300 focus:border-[#0a2958]'
+                              }`}
+                            />
+                            {errCant && (
+                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">{errCant}</p>
+                            )}
+                          </div>
+
+                          <div className="lg:col-span-1">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Motivo <span className="text-[#E60000]">*</span>
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <div className="relative flex-1 min-w-0">
+                                <select
+                                  value={
+                                    ad.mostrandoInputMotivo ? '__AGREGAR__' : ad.motivoSeleccionado
+                                  }
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '__AGREGAR__') {
+                                      actualizarCampoAdicional(ad.uid, 'mostrandoInputMotivo', true);
+                                    } else {
+                                      setSolicitudesAdicionales((prev) =>
+                                        prev.map((item) =>
+                                          item.uid === ad.uid
+                                            ? {
+                                                ...item,
+                                                motivoSeleccionado: val,
+                                                mostrandoInputMotivo: false,
+                                              }
+                                            : item
+                                        )
+                                      );
+                                      setErrores((prev) => {
+                                        const next = { ...prev };
+                                        delete next[`ad_${ad.uid}_motivo`];
+                                        return next;
+                                      });
+                                    }
+                                  }}
+                                  className={`w-full appearance-none pl-3 pr-7 py-2 text-xs rounded-xl border font-bold bg-white outline-hidden cursor-pointer truncate ${
+                                    errMot
+                                      ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                                      : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                                  }`}
+                                >
+                                  <option value="">Seleccione motivo…</option>
+                                  {opcionesMotivoVisibles.map((mot) => (
+                                    <option key={mot} value={mot}>
+                                      {mot}
+                                    </option>
+                                  ))}
+                                  <option value="__AGREGAR__">+ Agregar otro…</option>
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  actualizarCampoAdicional(
+                                    ad.uid,
+                                    'mostrandoInputMotivo',
+                                    !ad.mostrandoInputMotivo
+                                  )
+                                }
+                                title="Agregar otro motivo"
+                                className={`p-2 rounded-xl border transition cursor-pointer shrink-0 ${
+                                  ad.mostrandoInputMotivo
+                                    ? 'bg-[#E60000]/10 text-[#E60000] border-[#E60000]/40'
+                                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:border-[#0a2958]'
+                                }`}
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            {ad.mostrandoInputMotivo && (
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <input
+                                  type="text"
+                                  value={ad.nuevoMotivoInput}
+                                  onChange={(e) =>
+                                    actualizarCampoAdicional(
+                                      ad.uid,
+                                      'nuevoMotivoInput',
+                                      e.target.value
+                                    )
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAgregarMotivoAdicional(ad.uid, ad.nuevoMotivoInput);
+                                    }
+                                  }}
+                                  placeholder="Nuevo motivo…"
+                                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[#0a2958] outline-hidden font-medium"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAgregarMotivoAdicional(ad.uid, ad.nuevoMotivoInput)
+                                  }
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#0a2958] text-white text-[11px] font-bold hover:bg-[#0d346e] cursor-pointer shrink-0"
+                                >
+                                  OK
+                                </button>
+                              </div>
+                            )}
+                            {errMot && (
+                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">{errMot}</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Fecha Entrega <span className="text-[#E60000]">*</span>
+                            </label>
+                            <input
+                              type="date"
+                              value={ad.fechaEntrega}
+                              onChange={(e) =>
+                                actualizarCampoAdicional(ad.uid, 'fechaEntrega', e.target.value)
+                              }
+                              className={`w-full px-2.5 py-2 text-xs rounded-xl border font-semibold outline-hidden ${
+                                errFecha
+                                  ? 'border-rose-400 bg-rose-50/40'
+                                  : 'border-slate-300 focus:border-[#0a2958]'
+                              }`}
+                            />
+                            {errFecha && (
+                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">{errFecha}</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Hora Entrega <span className="text-[#E60000]">*</span>
+                            </label>
+                            <input
+                              type="time"
+                              value={ad.horaEntrega}
+                              onChange={(e) =>
+                                actualizarCampoAdicional(ad.uid, 'horaEntrega', e.target.value)
+                              }
+                              className={`w-full px-2.5 py-2 text-xs rounded-xl border font-semibold outline-hidden ${
+                                errHora
+                                  ? 'border-rose-400 bg-rose-50/40'
+                                  : 'border-slate-300 focus:border-[#0a2958]'
+                              }`}
+                            />
+                            {errHora && (
+                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">{errHora}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={agregarFilaSolicitudAdicional}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#0a2958]/30 bg-white hover:bg-[#0a2958]/5 text-[#0a2958] text-xs font-bold transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Agregar otra solicitud</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
@@ -1267,7 +1772,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                     </span>
                   </div>
                 ) : correosFijosConfig?.soloFijos !== false &&
-                  productosSeleccionadosOrdenados.length === 0 &&
+                  todosProductosSeleccionados.length === 0 &&
                   algunGrupoCorreosConfigurado ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1">
                     <span className="block text-xs font-semibold text-slate-600">

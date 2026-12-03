@@ -92,9 +92,9 @@ export const createSpreadsheetWithTemplate = async (
   const createdSheet = await res.json();
   const spreadsheetId = createdSheet.spreadsheetId;
 
-  // Encabezados: Id, Fecha, Semana, Código, Nombre, Cargo, Cantidad, Producto, Sede, Motivo, Fecha Entrega, Remitente, Estado
+  // Encabezados: Id, Fecha, Semana, Código, Nombre, Cargo, Cantidad, Producto, Sede, Motivo, Fecha Entrega, Remitente, Reclamo Ramo
   const solicitudesHeaders = [
-    ['Id', 'Fecha', 'Semana', 'Código', 'Nombre', 'Cargo', 'Cantidad', 'Producto', 'Sede', 'Motivo', 'Fecha Entrega', 'Remitente', 'Estado'],
+    ['Id', 'Fecha', 'Semana', 'Código', 'Nombre', 'Cargo', 'Cantidad', 'Producto', 'Sede', 'Motivo', 'Fecha Entrega', 'Remitente', 'Reclamo Ramo'],
   ];
 
   await fetch(
@@ -188,7 +188,7 @@ export const appendSolicitudToDrive = async (
       solicitud.motivo,
       solicitud.fechaEntrega,
       solicitud.remitente || '',
-      solicitud.estado || 'Registrada',
+      solicitud.reclamoRamo || (String(solicitud.estado || '').trim().toUpperCase() === 'NO' ? 'No' : 'Si'),
     ],
   ];
 
@@ -350,7 +350,8 @@ export const fetchSolicitudesFromDrive = async (
         motivo: motivoVal || '',
         fechaEntrega: fechaEntregaVal || '',
         remitente: remitenteVal || '',
-        estado: (estadoVal as any) || 'Registrada',
+        reclamoRamo: String(estadoVal || '').trim().toUpperCase() === 'NO' ? 'No' : 'Si',
+        estado: String(estadoVal || '').trim().toUpperCase() === 'NO' ? 'No' : 'Si',
         syncedToDrive: true,
         driveSpreadsheetId: spreadsheetId,
         driveRowIndex: index + 2,

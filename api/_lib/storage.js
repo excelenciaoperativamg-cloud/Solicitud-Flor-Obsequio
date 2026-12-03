@@ -377,3 +377,31 @@ export function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
   return false;
 }
 
+export function verificarAutorizacionEditorReclamoRamo(usuarioCodigo, usuarioCargo) {
+  const cod = String(usuarioCodigo || '').trim().toUpperCase();
+  let cargoEfectivo = String(usuarioCargo || '').trim();
+  if (cod) {
+    const maestro = getMaestroStorage();
+    if (Array.isArray(maestro) && maestro.length > 0) {
+      const encontrado = maestro.find(
+        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
+      );
+      if (encontrado) {
+        cargoEfectivo = encontrado.cargo || cargoEfectivo;
+      }
+    }
+  }
+  const cargo = normalizarTextoRolServer(cargoEfectivo);
+  if (!cargo) return false;
+  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
+    return true;
+  }
+  if (cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ')) {
+    return true;
+  }
+  return (
+    cargo.includes('POSCOSECHA') &&
+    (cargo.includes('AUXILIAR') || cargo.includes('JEFE') || cargo.includes('DIRECTOR'))
+  );
+}
+

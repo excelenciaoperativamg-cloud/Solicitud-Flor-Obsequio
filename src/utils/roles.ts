@@ -418,3 +418,23 @@ export function puedeEditarEstadoConsolidado(
   );
 }
 
+/**
+ * Permite cambiar Si / No en Reclamo Ramo (Registro Histórico de Flores de Obsequio):
+ * - Auxiliares de Poscosecha
+ * - Jefes de Poscosecha
+ * - Directores de Poscosecha
+ * - Administradores del sistema
+ */
+export function puedeEditarReclamoRamo(trabajador?: TrabajadorMaestro | null): boolean {
+  if (!trabajador) return false;
+  if (esAdministradorSistema(trabajador)) return true;
+
+  const cargo = normalizarTextoRol(trabajador.cargo || '');
+  if (!cargo) return false;
+
+  return (
+    cargo.includes('poscosecha') &&
+    (cargo.includes('auxiliar') || cargo.includes('jefe') || cargo.includes('director'))
+  );
+}
+

@@ -260,3 +260,83 @@ export const verificarRegla15Dias = (
     ultimaFecha: ultima.fecha,
   };
 };
+
+export const MENSAJE_POLITICA_NO_RECLAMO_MES =
+  'De acuerdo a la política de obsequio de flor, el trabajador que no reclame el ramo en la fecha correspondiente no podrá solicitar otro ramo durante el mismo mes';
+
+export const normalizarReclamoRamo = (valor?: string | null): 'Si' | 'No' => {
+  const norm = String(valor || '').trim().toUpperCase();
+  if (norm === 'NO') return 'No';
+  return 'Si';
+};
+
+export const extraerMesClaveFecha = (valor?: string | null): string => {
+  const txt = String(valor || '').trim();
+  if (!txt) return '';
+  const iso = txt.match(/^(\d{4})[-/](\d{1,2})/);
+  if (iso) {
+    return `${iso[1]}-${String(Number(iso[2])).padStart(2, '0')}`;
+  }
+  const latam = txt.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (latam) {
+    return `${latam[3]}-${String(Number(latam[2])).padStart(2, '0')}`;
+  }
+  return '';
+};
+
+export interface ReglaNoReclamoMesResultado {
+  bloqueado: boolean;
+  mesClave: string;
+  mesNombre: string;
+  solicitudIncumplidaId?: string;
+  fechaIncumplida?: string;
+}
+
+export const verificarReglaNoReclamoMes = (
+  historialSolicitudesTrabajador: Array<{
+    id?: string;
+    fecha?: string;
+    fechaEntrega?: string;
+    estado?: string;
+    reclamoRamo?: string;
+  }>,
+  fechaActual = getTodayString(),
+  fechaEntregaSolicitada?: string
+): ReglaNoReclamoMesResultado => {
+  const mesActual = extraerMesClaveFecha(fechaActual) || String(fechaActual || getTodayString()).slice(0, 7);
+  const mesEntregaObj = extraerMesClaveFecha(fechaEntregaSolicitada);
+  const mesesEvaluar = new Set([mesActual, mesEntregaObj].filter(Boolean));
+  let mesNombre = mesActual;
+  try {
+    const [y, m] = mesActual.split('-').map(Number);
+    if (y && m) {
+      mesNombre = new Date(y, m - 1, 1).toLocaleDateString('es-ES', {
+        month: 'long',
+        year: 'numeric',
+      });
+    }
+  } catch {}
+
+  if (!historialSolicitudesTrabajador || historialSolicitudesTrabajador.length === 0) {
+    return { bloqueado: false, mesClave: mesActual, mesNombre };
+  }
+
+  for (const s of historialSolicitudesTrabajador) {
+    const estadoReclamo = normalizarReclamoRamo(s.reclamoRamo ?? s.estado);
+    if (estadoReclamo !== 'No') continue;
+    const mesFecha = extraerMesClaveFecha(s.fecha);
+    const mesEntrega = extraerMesClaveFecha(s.fechaEntrega);
+    if ((mesFecha && mesesEvaluar.has(mesFecha)) || (mesEntrega && mesesEvaluar.has(mesEntrega))) {
+      return {
+        bloqueado: true,
+        mesClave: mesActual,
+        mesNombre,
+        solicitudIncumplidaId: s.id,
+        fechaIncumplida: s.fechaEntrega || s.fecha,
+      };
+    }
+  }
+
+  return { bloqueado: false, mesClave: mesActual, mesNombre };
+};
+

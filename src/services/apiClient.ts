@@ -61,6 +61,40 @@ export const createSolicitudApi = async (solicitud: SolicitudFlor): Promise<Soli
   }
 };
 
+export const updateReclamoRamoApi = async (params: {
+  id: string;
+  reclamoRamo: 'Si' | 'No';
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  id: string;
+  reclamoRamo: 'Si' | 'No';
+  solicitudes?: SolicitudFlor[];
+  pendingAppsScriptUpdate?: boolean;
+}> => {
+  const res = await fetch('/api/solicitudes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'actualizar_reclamo_ramo',
+      ...params,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudo actualizar Reclamo Ramo.');
+  }
+  return {
+    success: true,
+    id: data.id || params.id,
+    reclamoRamo: data.reclamoRamo === 'No' ? 'No' : 'Si',
+    solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};
+
 export interface EmailNotificationResult {
   requested: boolean;
   sent: boolean;

@@ -296,6 +296,8 @@ function leerSolicitudes(ss) {
     if (prodLow.indexOf("clavel") !== -1) florPrincipal = "Clavel";
     else if (prodLow.indexOf("alstroemeria") !== -1) florPrincipal = "Alstroemeria";
     else if (prodLow.indexOf("gypso") !== -1) florPrincipal = "Gypso";
+    var reclamoRaw = String(cel(["RECLAMO RAMO", "RECLAMO", "ESTADO"]) || "").trim().toUpperCase();
+    var reclamoVal = reclamoRaw === "NO" ? "No" : "Si";
     out.push({
       id: id,
       fecha: String(fecha || ""),
@@ -311,7 +313,8 @@ function leerSolicitudes(ss) {
       motivo: String(cel(["MOTIVO"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
       remitente: String(cel(["REMITENTE"]) || ""),
-      estado: String(cel(["ESTADO"]) || "Registrada"),
+      reclamoRamo: reclamoVal,
+      estado: reclamoVal,
       creadoEn: new Date().getTime()
     });
   }
@@ -730,6 +733,12 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
 
   var primera = lista[0];
   var ids = [];
+  var motivosUnicos = [];
+  var motivosVistos = {};
+  var fechasUnicas = [];
+  var fechasVistas = {};
+  var horasUnicas = [];
+  var horasVistas = {};
   var totalRamos = 0;
   var filasHtml = "";
   var filasTexto = "";
@@ -739,19 +748,45 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
     var cant = Number(it.cantidad) || 1;
     totalRamos += cant;
     ids.push(String(it.id || ""));
+    var motIt = String(it.motivo || "").trim();
+    var fecIt = String(it.fechaEntrega || "").trim();
+    var horIt = String(it.horaEntrega || "").trim();
+    if (motIt && !motivosVistos[motIt.toLowerCase()]) {
+      motivosVistos[motIt.toLowerCase()] = true;
+      motivosUnicos.push(motIt);
+    }
+    if (fecIt && !fechasVistas[fecIt]) {
+      fechasVistas[fecIt] = true;
+      fechasUnicas.push(fecIt);
+    }
+    if (horIt && !horasVistas[horIt]) {
+      horasVistas[horIt] = true;
+      horasUnicas.push(horIt);
+    }
     var bgFila = (i % 2 === 0) ? "#ffffff" : "#f8fafc";
 
     filasHtml +=
       "<tr style=\"background-color:" + bgFila + ";\">" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#0a2958;white-space:nowrap;\">" + escapeHtml(it.id) + "</td>" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#1e293b;\">" + escapeHtml(it.producto) + "</td>" +
-        "<td style=\"padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:13px;font-weight:700;color:#0a2958;text-align:right;white-space:nowrap;\">" + cant + " ramos</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:11px;font-weight:700;color:#0a2958;white-space:nowrap;\">" + escapeHtml(it.id) + "</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#1e293b;\">" + escapeHtml(it.producto) + "</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#334155;\">" + escapeHtml(motIt || "—") + "</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#0a2958;white-space:nowrap;\">" + escapeHtml(fecIt || "—") + "</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:12px;color:#0a2958;white-space:nowrap;\">" + escapeHtml(horIt || "—") + "</td>" +
+        "<td style=\"padding:9px 8px;border-bottom:1px solid #e2e8f0;font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#0a2958;text-align:right;white-space:nowrap;\">" + cant + " ramos</td>" +
       "</tr>";
 
-    filasTexto += "  - " + String(it.id || "") + " | " + String(it.producto || "") + ": " + cant + " ramos\n";
+    filasTexto +=
+      "  - " + String(it.id || "") +
+      " | " + String(it.producto || "") +
+      " | Motivo: " + (motIt || "—") +
+      " | Entrega: " + (fecIt || "—") + (horIt ? (" " + horIt) : "") +
+      " | Cantidad: " + cant + " ramos\n";
   }
 
   var idsTexto = ids.join(", ");
+  var motivoResumen = motivosUnicos.length > 0 ? motivosUnicos.join(" / ") : (String(primera.motivo || "").trim() || "—");
+  var fechaResumen = fechasUnicas.length === 1 ? fechasUnicas[0] : (fechasUnicas.length > 1 ? fechasUnicas.join(" / ") : (String(primera.fechaEntrega || "").trim() || "—"));
+  var horaResumen = horasUnicas.length === 1 ? horasUnicas[0] : (horasUnicas.length > 1 ? horasUnicas.join(" / ") : (String(primera.horaEntrega || "").trim() || "—"));
   var sedeTexto = String(primera.sede || "").trim();
   if (!sedeTexto) {
     var pMailLow = String(primera.producto || "").toLowerCase();
@@ -781,7 +816,8 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
       "</div>"
     : "<div style=\"display:inline-block;background-color:#ffffff;color:#0a2958;font-weight:800;font-size:13px;padding:6px 10px;border-radius:6px;border-bottom:3px solid #E60000;letter-spacing:0.5px;\">MG</div>";
 
-  var asunto = "Flor de Obsequio - Solicitud Empresa: " + idsTexto + " (" + String(primera.motivo || "Solicitud") + ")";
+  var asuntoMotivo = motivosUnicos.length > 1 ? "Varios motivos" : String(motivosUnicos[0] || primera.motivo || "Solicitud");
+  var asunto = "Flor de Obsequio - Solicitud Empresa: " + idsTexto + " (" + asuntoMotivo + ")";
 
   var textBody =
     "MG CONSULTORES S.A.S. - FLOR DE OBSEQUIO\n" +
@@ -791,14 +827,14 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
     "Fecha de Solicitud: " + String(primera.fechaSolicitud || "") + "\n" +
     "Registrado por: " + String(primera.nombre || "") + " (" + String(primera.codigo || "") + ")\n" +
     (sedeTexto ? ("Sede: " + sedeTexto + "\n") : "") +
-    "Motivo: " + String(primera.motivo || "") + "\n" +
+    "Motivo(s): " + motivoResumen + "\n" +
     "Semana: " + semanaTexto + "\n" +
-    "Fecha de Entrega: " + String(primera.fechaEntrega || "") + "\n" +
-    "Hora de Entrega: " + String(primera.horaEntrega || "—") + "\n" +
+    "Fecha(s) de Entrega: " + fechaResumen + "\n" +
+    "Hora(s) de Entrega: " + horaResumen + "\n" +
     "Notificado a: " + notificadoTexto + "\n" +
     "Observación: " + (obsTexto || "Sin observaciones adicionales.") + "\n" +
     "Correo de confirmación: " + (correoConfTexto || "—") + "\n\n" +
-    "PRODUCTOS SOLICITADOS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\n" +
+    "SOLICITUDES REGISTRADAS (" + lista.length + " registro(s) | Total: " + totalRamos + " ramos):\n" +
     filasTexto + "\n" +
     "Sistema Flor de Obsequio • Notificación automática.\n";
 
@@ -809,7 +845,7 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
     "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;\">" +
       "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color:#f1f5f9;padding:24px 12px;\">" +
         "<tr><td align=\"center\">" +
-          "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:620px;background-color:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;\">" +
+          "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:680px;background-color:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;\">" +
             "<tr><td style=\"height:5px;background-color:#E60000;font-size:0;line-height:0;\">&nbsp;</td></tr>" +
             "<tr><td style=\"background-color:#0a2958;padding:24px 28px;color:#ffffff;\">" +
               "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\">" +
@@ -853,12 +889,12 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
                   "<td width=\"60%\" style=\"padding:7px 0;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.fechaSolicitud || "—") + "</td>" +
                 "</tr>" +
                 "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Fecha de Entrega</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.fechaEntrega || "—") + "</td>" +
+                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Fecha(s) de Entrega</td>" +
+                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(fechaResumen) + "</td>" +
                 "</tr>" +
                 "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Hora de Entrega</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;font-family:'Courier New',monospace;\">" + escapeHtml(primera.horaEntrega || "—") + "</td>" +
+                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Hora(s) de Entrega</td>" +
+                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;font-family:'Courier New',monospace;\">" + escapeHtml(horaResumen) + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Solicitado / Registrado por</td>" +
@@ -871,8 +907,8 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
                     "</tr>")
                   : "") +
                 "<tr>" +
-                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo</td>" +
-                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(primera.motivo || "—") + "</td>" +
+                  "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Motivo(s)</td>" +
+                  "<td style=\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\">" + escapeHtml(motivoResumen) + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\">Correo de confirmación</td>" +
@@ -886,20 +922,23 @@ function enviarCorreoNotificacionIntExt(ss, correoDestino, items, ccDestino) {
             "</td></tr>" +
 
             "<tr><td style=\"padding:18px 28px 8px 28px;\">" +
-              "<div style=\"font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#0a2958;margin-bottom:10px;\">Detalle de Productos Solicitados</div>" +
+              "<div style=\"font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#0a2958;margin-bottom:10px;\">Detalle de Solicitudes Registradas</div>" +
               "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;border-collapse:collapse;\">" +
                 "<thead>" +
                   "<tr style=\"background-color:#0a2958;color:#ffffff;\">" +
-                    "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Id</th>" +
-                    "<th align=\"left\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Producto</th>" +
-                    "<th align=\"right\" style=\"padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Cantidad</th>" +
+                    "<th align=\"left\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Id</th>" +
+                    "<th align=\"left\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Producto</th>" +
+                    "<th align=\"left\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Motivo</th>" +
+                    "<th align=\"left\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Entrega</th>" +
+                    "<th align=\"left\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Hora</th>" +
+                    "<th align=\"right\" style=\"padding:9px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;\">Cantidad</th>" +
                   "</tr>" +
                 "</thead>" +
                 "<tbody>" + filasHtml + "</tbody>" +
                 "<tfoot>" +
                   "<tr style=\"background-color:#f1f5f9;\">" +
-                    "<td colspan=\"2\" style=\"padding:10px 12px;font-size:12px;font-weight:800;color:#0a2958;\">Total general (" + lista.length + (lista.length === 1 ? " producto" : " productos") + ")</td>" +
-                    "<td style=\"padding:10px 12px;font-family:'Courier New',monospace;font-size:13px;font-weight:800;color:#E60000;text-align:right;\">" + totalRamos + " ramos</td>" +
+                    "<td colspan=\"5\" style=\"padding:10px 8px;font-size:12px;font-weight:800;color:#0a2958;\">Total general (" + lista.length + (lista.length === 1 ? " solicitud" : " solicitudes") + ")</td>" +
+                    "<td style=\"padding:10px 8px;font-family:'Courier New',monospace;font-size:13px;font-weight:800;color:#E60000;text-align:right;white-space:nowrap;\">" + totalRamos + " ramos</td>" +
                   "</tr>" +
                 "</tfoot>" +
               "</table>" +
@@ -1764,6 +1803,7 @@ function doGet(e) {
       supportsCopiaGerenciaPorProducto: true,
       supportsEmailNotification: true,
       supportsCantidadAprobadaEstado: true,
+      supportsReclamoRamo: true,
       intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Solicitud Empresa",
       especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Solicitud Especial",
       solicitudComunidadSheetName: hojaSc ? hojaSc.getName() : "Solicitud Comunidad",
@@ -1776,22 +1816,39 @@ function doGet(e) {
 
 /**
  * Escribe una fila alineada al orden real de la hoja:
- * Id | Fecha | Semana | Código | Nombre | Cargo | Sede | Producto | Cantidad | Motivo | Fecha Entrega | Remitente | Estado
+ * Id | Fecha | Semana | Código | Nombre | Cargo | Sede | Producto | Cantidad | Motivo | Fecha Entrega | Remitente | Reclamo Ramo
  */
 function escribirSolicitud(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha", "Semana", "Código", "Nombre", "Cargo", "Sede",
-    "Producto", "Cantidad", "Motivo", "Fecha Entrega", "Remitente", "Estado"
+    "Producto", "Cantidad", "Motivo", "Fecha Entrega", "Remitente", "Reclamo Ramo"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
+  } else {
+    var idxReclamoExist = indiceColumnaExactoOPista(headers, ["RECLAMO RAMO"], ["RECLAMO"]);
+    if (idxReclamoExist < 0) {
+      var idxEstadoLegacy = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+      if (idxEstadoLegacy >= 0) {
+        sheet.getRange(1, idxEstadoLegacy + 1).setValue("Reclamo Ramo");
+        headers[idxEstadoLegacy] = "Reclamo Ramo";
+      } else {
+        sheet.getRange(1, headers.length + 1)
+          .setValue("Reclamo Ramo")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.push("Reclamo Ramo");
+      }
+    }
   }
 
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+  var reclamoNorm = String(data.reclamoRamo || data.estado || "").trim().toUpperCase() === "NO" ? "No" : "Si";
 
   // Valores por tipo de columna (pistas de mayor a menor especificidad)
   function valorParaHeader(headerRaw) {
@@ -1810,7 +1867,7 @@ function escribirSolicitud(sheet, data) {
     if (h.indexOf("CANTIDAD") !== -1) return cantidadNum;
     if (h.indexOf("MOTIVO") !== -1) return data.motivo || "Obsequio";
     if (h.indexOf("REMITENTE") !== -1) return data.remitente || "";
-    if (h.indexOf("ESTADO") !== -1) return data.estado || "Registrada";
+    if (h.indexOf("RECLAMO") !== -1 || h.indexOf("ESTADO") !== -1) return reclamoNorm;
     return "";
   }
 
@@ -1819,6 +1876,55 @@ function escribirSolicitud(sheet, data) {
     fila.push(valorParaHeader(headers[c]));
   }
   sheet.appendRow(fila);
+}
+
+function actualizarReclamoRamoSolicitud(ss, idSolicitud, nuevoReclamo) {
+  var sheet = ss.getSheetByName("Solicitudes");
+  if (!sheet) {
+    return { updated: false, message: "No se encontró la hoja Solicitudes." };
+  }
+  var idTarget = String(idSolicitud || "").trim().toUpperCase();
+  var reclamoVal = String(nuevoReclamo || "").trim().toUpperCase() === "NO" ? "No" : "Si";
+  if (!idTarget) {
+    return { updated: false, message: "Id de solicitud inválido." };
+  }
+  var values = sheet.getDataRange().getValues();
+  if (!values || values.length < 2) {
+    return { updated: false, message: "La hoja Solicitudes no tiene registros." };
+  }
+  var headers = values[0];
+  var idxId = indiceColumnaExactoOPista(headers, ["ID", "ID."], []);
+  if (idxId < 0) idxId = 0;
+
+  var idxReclamo = indiceColumnaExactoOPista(headers, ["RECLAMO RAMO"], ["RECLAMO"]);
+  if (idxReclamo < 0) {
+    var idxEstadoLegacy = indiceColumnaExactoOPista(headers, ["ESTADO"], ["ESTADO"]);
+    if (idxEstadoLegacy >= 0) {
+      sheet.getRange(1, idxEstadoLegacy + 1).setValue("Reclamo Ramo");
+      idxReclamo = idxEstadoLegacy;
+    } else {
+      idxReclamo = headers.length;
+      sheet.getRange(1, idxReclamo + 1)
+        .setValue("Reclamo Ramo")
+        .setFontWeight("bold")
+        .setBackground("#0a2958")
+        .setFontColor("#ffffff");
+    }
+  }
+
+  var updated = false;
+  for (var r = 1; r < values.length; r++) {
+    var rowId = String(values[r][idxId] || "").trim().toUpperCase();
+    if (rowId === idTarget) {
+      sheet.getRange(r + 1, idxReclamo + 1).setValue(reclamoVal);
+      updated = true;
+      break;
+    }
+  }
+  if (updated) {
+    SpreadsheetApp.flush();
+  }
+  return { updated: updated, id: idSolicitud, reclamoRamo: reclamoVal };
 }
 
 function asegurarColumnaEstadoAntesDeNotificado_(sheet, headers) {
@@ -3265,6 +3371,19 @@ function doPost(e) {
       });
     }
 
+    if (data.action === "actualizar_reclamo_ramo") {
+      var resReclamo = actualizarReclamoRamoSolicitud(ss, data.id, data.reclamoRamo || data.estado);
+      return responder({
+        status: "success",
+        updated: !!resReclamo.updated,
+        id: resReclamo.id || data.id,
+        reclamoRamo: resReclamo.reclamoRamo || "Si",
+        message: resReclamo.updated ? "Reclamo Ramo actualizado" : (resReclamo.message || "Registro no encontrado"),
+        solicitudes: leerSolicitudes(ss),
+        supportsReclamoRamo: true
+      });
+    }
+
     var sheet = ss.getSheetByName("Solicitudes");
     if (!sheet) sheet = ss.insertSheet("Solicitudes");
     escribirSolicitud(sheet, data);
@@ -3274,7 +3393,9 @@ function doPost(e) {
       id: data.id,
       cantidad: Number(data.cantidad) || 1,
       fechaEntrega: data.fechaEntrega || "",
-      solicitudes: leerSolicitudes(ss)
+      reclamoRamo: String(data.reclamoRamo || data.estado || "").trim().toUpperCase() === "NO" ? "No" : "Si",
+      solicitudes: leerSolicitudes(ss),
+      supportsReclamoRamo: true
     });
   } catch (err) {
     return responder({ status: "error", message: String(err) });

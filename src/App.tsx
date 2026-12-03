@@ -42,6 +42,7 @@ import {
 import {
   fetchSolicitudesApi,
   createSolicitudApi,
+  updateReclamoRamoApi,
   fetchSolicitudesIntExtApi,
   createSolicitudIntExtApi,
   updateEstadoIntExtApi,
@@ -468,6 +469,45 @@ export default function App() {
         }
       } catch {}
       return { success: false, error: err.message || 'Error al guardar la solicitud' };
+    }
+  };
+
+  const handleActualizarReclamoRamo = async (
+    id: string,
+    reclamoRamo: 'Si' | 'No'
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await updateReclamoRamoApi({
+        id,
+        reclamoRamo,
+        usuarioCodigo: sesion.codigo || '',
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre || '',
+      });
+      if (res.solicitudes && res.solicitudes.length > 0) {
+        setSolicitudes(res.solicitudes);
+      } else {
+        setSolicitudes((prev) =>
+          prev.map((item) =>
+            String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
+              ? { ...item, reclamoRamo, estado: reclamoRamo }
+              : item
+          )
+        );
+      }
+      mostrarToast(
+        res.pendingAppsScriptUpdate
+          ? `Reclamo Ramo de ${id} actualizado a ${reclamoRamo} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `Reclamo Ramo de ${id} actualizado a ${reclamoRamo}.`
+      );
+      return { success: true };
+    } catch (err: any) {
+      const errorMsg = err?.message || 'No se pudo actualizar Reclamo Ramo.';
+      mostrarToast(errorMsg);
+      return { success: false, error: errorMsg };
     }
   };
 
@@ -1552,6 +1592,8 @@ export default function App() {
                     if (esAdminSistema) setIsDriveModalOpen(true);
                   }}
                   isSyncing={isSyncing}
+                  sesion={sesion}
+                  onActualizarReclamoRamo={handleActualizarReclamoRamo}
                 />
               )}
 

@@ -27,6 +27,8 @@ import {
   formatDateSpanish,
   formatShortDate,
   verificarRegla15Dias,
+  verificarReglaNoReclamoMes,
+  MENSAJE_POLITICA_NO_RECLAMO_MES,
   getWeekLabel,
   getISOWeekNumber,
   getVentanaSolicitud,
@@ -107,13 +109,21 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
     if (sesion) aplicarTrabajador(sesion);
   }, [sesion]);
 
+  const historialTrabajador = useMemo(() => {
+    if (!codigo) return [];
+    const codNorm = codigo.trim().toUpperCase();
+    return solicitudes.filter((s) => String(s.codigo || '').trim().toUpperCase() === codNorm);
+  }, [codigo, solicitudes]);
+
   const validacion15Dias = useMemo(() => {
     if (!codigo) return { puedeSolicitar: true, diasTranscurridos: 999, diasFaltantes: 0 };
-    const historialTrabajador = solicitudes.filter(
-      (s) => s.codigo.trim().toUpperCase() === codigo.trim().toUpperCase()
-    );
     return verificarRegla15Dias(historialTrabajador, hoyStr);
-  }, [codigo, solicitudes, hoyStr]);
+  }, [codigo, historialTrabajador, hoyStr]);
+
+  const validacionNoReclamoMes = useMemo(() => {
+    if (!codigo) return { bloqueado: false, mesClave: hoyStr.slice(0, 7), mesNombre: '' };
+    return verificarReglaNoReclamoMes(historialTrabajador, hoyStr, fechaEntrega);
+  }, [codigo, historialTrabajador, hoyStr, fechaEntrega]);
 
   const cuposSemana = useMemo(() => {
     // Conteo global por producto entre las tres sedes para esta semana de entrega
@@ -258,6 +268,9 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
     if (!productoCompleto) {
       nuevosErrores.producto = 'Debe seleccionar el tipo de flor / producto que desea solicitar.';
     }
+    if (validacionNoReclamoMes.bloqueado) {
+      nuevosErrores.noReclamoMes = MENSAJE_POLITICA_NO_RECLAMO_MES;
+    }
     if (!validacion15Dias.puedeSolicitar) {
       nuevosErrores.regla15 = `El trabajador ya solicitó flor hace ${validacion15Dias.diasTranscurridos} días. Debe esperar 15 días entre solicitudes (1 ramo cada 15 días).`;
     }
@@ -293,7 +306,8 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
       motivo: motivoFijo,
       fechaEntrega,
       remitente: '',
-      estado: 'Registrada',
+      estado: 'Si',
+      reclamoRamo: 'Si',
       requiereAutorizacion: false,
       creadoEn: Date.now(),
     };
@@ -463,12 +477,25 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
               </div>
             </div>
             <p className="text-[11px] text-slate-500">Máximo 1 solicitud cada 15 días</p>
+            {validacionNoReclamoMes.bloqueado && (
+              <div className="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-[#E60000] shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-extrabold text-[#E60000]">Política de obsequio de flor</h4>
+                  <p className="mt-0.5 leading-relaxed font-medium">
+                    {MENSAJE_POLITICA_NO_RECLAMO_MES}
+                  </p>
+                </div>
+              </div>
+            )}
             {!validacion15Dias.puedeSolicitar && (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
                 <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-bold">Regla de 15 días</h4>
-                  <p className="mt-0.5">{errores.regla15}</p>
+                  <p className="mt-0.5">
+                    El trabajador ya solicitó flor hace {validacion15Dias.diasTranscurridos} días. Debe esperar 15 días entre solicitudes (1 ramo cada 15 días).
+                  </p>
                 </div>
               </div>
             )}
@@ -643,8 +670,8 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
 
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="text-xs text-slate-500">Campos con <span className="text-[#E60000] font-bold">*</span> son obligatorios.</div>
-            <button type="submit" disabled={isSubmitting || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados}
-              className={`w-full sm:w-auto px-8 py-3 rounded-xl text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-md transition ${isSubmitting || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados ? 'bg-slate-400 cursor-not-allowed opacity-60' : 'bg-[#0a2958] hover:bg-[#0d346e]'}`}>
+            <button type="submit" disabled={isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados}
+              className={`w-full sm:w-auto px-8 py-3 rounded-xl text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-md transition ${isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados ? 'bg-slate-400 cursor-not-allowed opacity-60' : 'bg-[#0a2958] hover:bg-[#0d346e]'}`}>
               {isSubmitting ? (<><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Registrando…</span></>) : (<><Send className="w-4 h-4 text-[#E60000]" /><span>Registrar Solicitud de Flor</span></>)}
             </button>
           </div>
