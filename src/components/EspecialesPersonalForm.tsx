@@ -1735,7 +1735,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                     Color por producto <span className="text-[#E60000]">*</span>
                   </label>
                   <p className="text-[11px] text-slate-600 font-medium">
-                    Seleccione hasta {MAX_COLORES_POR_PRODUCTO_EP} opciones de color por cada producto (incluye Rojo; Bouquet y Gypso no requieren color).
+                    Seleccione hasta dos colores por producto: uno como preferencia principal y otro como alternativa, sujetos a la disponibilidad de Poscosecha. Si no hay disponibilidad del primero, se tendrá en cuenta el segundo.
                   </p>
                 </div>
 
