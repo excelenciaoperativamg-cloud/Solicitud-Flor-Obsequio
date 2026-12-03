@@ -39,6 +39,8 @@ export const MOTIVOS_SOLICITUD = [
 // Base inicial del Maestro de Trabajadores (Hoja Maestro)
 // Incluye datos reales de la hoja Solicitud Flor Obsequio (ej: 5705)
 export const TRABAJADORES_INICIALES: TrabajadorMaestro[] = [
+  // Usuario de prueba
+  { codigo: '1234', nombre: 'Usuario de Prueba', sede: 'Sede MG', cargo: 'Usuario de Prueba', area: 'Pruebas', activo: true },
   // Empleados del archivo oficial (ID RH, NOMBRE, SEDE)
   { codigo: '5705', nombre: 'RODRIGUEZ CAUCHO PAOLA ANDREA', sede: 'Sede MG', cargo: 'ANALISTA GESTIÓN DE INFORMACIÓN EAI', area: 'Poscosecha', activo: true },
   { codigo: '5701', nombre: 'Andrea Carolina Morales', sede: 'Sede MG', cargo: 'Operaria Hidratación', area: 'Poscosecha', activo: true },

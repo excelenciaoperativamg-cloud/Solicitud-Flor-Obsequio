@@ -244,9 +244,12 @@ export function esDirectorPoscosecha(trabajador?: TrabajadorMaestro | null): boo
  * Verifica si el trabajador tiene habilitado el formulario todos los días de la semana:
  * - DIRECTOR POSCOSECHA
  * - ANALISTA GESTIÓN DE INFORMACIÓN EAI
+ * - Usuario de prueba (1234)
  */
 export function tieneFormularioTodosLosDias(trabajador?: TrabajadorMaestro | null): boolean {
   if (!trabajador) return false;
+  const codigo = String(trabajador.codigo || '').trim().toUpperCase();
+  if (codigo === '1234') return true;
   if (esDirectorPoscosecha(trabajador)) return true;
 
   const cargo = normalizarTextoRol(trabajador.cargo || '');
@@ -283,11 +286,12 @@ export function evaluarPermisoFormulario(
   if (!trabajador) return false;
   if (esAdministradorSistema(trabajador)) return true;
 
+  const codigoTrab = String(trabajador.codigo || '').trim().toUpperCase();
+  if (formKey === 'formulario' && codigoTrab === '1234') return true;
+
   const mapa = permisosMap || permisosFormulariosCache || DEFAULT_PERMISOS_FORMULARIOS;
   const regla = mapa[formKey] || DEFAULT_PERMISOS_FORMULARIOS[formKey];
   if (!regla) return false;
-
-  const codigoTrab = String(trabajador.codigo || '').trim().toUpperCase();
 
   if (
     Array.isArray(regla.codigosExcluidos) &&
