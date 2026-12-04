@@ -66,6 +66,11 @@ const CONTEXTO_POR_TAB: Record<TabNavegacion, { seccion: string; modulo: string;
     modulo: 'Notificaciones',
     pagina: 'Correos Autorizados',
   },
+  'bloqueos-temporada': {
+    seccion: 'Administración',
+    modulo: 'Solicitud Ramo',
+    pagina: 'Bloqueos de Temporada',
+  },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({

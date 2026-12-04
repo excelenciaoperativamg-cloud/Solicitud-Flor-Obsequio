@@ -153,6 +153,11 @@ function esEstadoNoAprobado(estado?: string): boolean {
   return normalizarTextoComp(estado) === 'NO APROBADO';
 }
 
+function esEstadoCancelado(estado?: string): boolean {
+  const c = normalizarTextoComp(estado);
+  return c === 'CANCELADO' || c === 'CANCELADA';
+}
+
 function esSolicitudDelUsuario(
   s: EspecialPersonal,
   usuarioNombre?: string,
@@ -415,7 +420,7 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
   const solicitudesAnoActualUsuario = useMemo(() => {
     const claves = new Set<string>();
     for (const s of solicitudesEspecialesPersonal) {
-      if (esEstadoNoAprobado(s.estado)) continue;
+      if (esEstadoNoAprobado(s.estado) || esEstadoCancelado(s.estado)) continue;
       if (obtenerAnoSolicitudEP(s) !== anoActual) continue;
       if (!esSolicitudDelUsuario(s, colaboradorSesion.nombre || sesion.nombre, cedulaEfectiva)) {
         continue;
@@ -1203,12 +1208,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Semana:</span>
-                <span className="font-bold text-[#E60000]">
-                  Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
-                </span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-slate-500">Fecha Entrega:</span>
                 <span className="font-semibold text-slate-900">
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
@@ -1902,8 +1901,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
               </h3>
             </div>
 
-            {/* Motivo (lista desplegable), Fecha de Entrega (mínimo 8 días) y Semana */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            {/* Motivo (lista desplegable) y Fecha de Entrega (mínimo 8 días) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <div>
                 <label
                   htmlFor="select-motivo-ep"
@@ -2042,18 +2041,6 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                     {errores.fechaEntrega}
                   </p>
                 )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Semana
-                </label>
-                <div className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 font-extrabold text-[#E60000] flex items-center justify-between gap-2">
-                  <span className="shrink-0">Semana {semanaCalculada}</span>
-                  <span className="text-[11px] font-medium text-slate-500 truncate">
-                    {fechaEntrega ? formatDateSpanish(fechaEntrega) : '—'}
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -2506,6 +2493,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                                 ? 'text-amber-700'
                                 : esEstadoNoAprobado(estadoMostrar)
                                 ? 'text-rose-700'
+                                : esEstadoCancelado(estadoMostrar)
+                                ? 'text-slate-600'
                                 : 'text-emerald-700'
                             }`}
                           >

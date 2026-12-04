@@ -10,6 +10,7 @@ import solicitudComunidadHandler from './_handlers/solicitud-comunidad.js';
 import obsequioVisitantesHandler from './_handlers/obsequio-visitantes.js';
 import permisosHandler from './_handlers/permisos.js';
 import correosAutorizadosHandler from './_handlers/correos-autorizados.js';
+import bloqueosTemporadaHandler from './_handlers/bloqueos-temporada.js';
 
 function extraerRutaApi(req) {
   const queryRoute = req.query?.__route;
@@ -49,6 +50,7 @@ export default async function handler(req, res) {
         '/api/obsequio-visitantes',
         '/api/permisos',
         '/api/correos-autorizados',
+        '/api/bloqueos-temporada',
         '/api/maestro',
         '/api/maestro/sync-from-drive',
         '/api/drive-config',
@@ -74,6 +76,7 @@ export default async function handler(req, res) {
   if (route === 'obsequio-visitantes') return obsequioVisitantesHandler(req, res);
   if (route === 'permisos') return permisosHandler(req, res);
   if (route === 'correos-autorizados') return correosAutorizadosHandler(req, res);
+  if (route === 'bloqueos-temporada') return bloqueosTemporadaHandler(req, res);
 
   if (route === 'especiales-personal') {
     return especialesPersonalHandler(req, res);

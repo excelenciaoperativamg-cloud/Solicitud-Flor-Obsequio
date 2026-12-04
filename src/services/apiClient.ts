@@ -9,7 +9,9 @@ import {
   PermisosFormulariosMap,
   CorreoAutorizadoFormKey,
   CorreosAutorizadosMap,
+  EstadoEntregaSolicitud,
   EstadoSolicitudGeneral,
+  BloqueoTemporadaProducto,
 } from '../types';
 import {
   DEFAULT_PERMISOS_FORMULARIOS,
@@ -349,7 +351,8 @@ export type EstadoEspecialPersonal = EstadoSolicitudGeneral;
 
 export const updateEstadoEspecialPersonalApi = async (params: {
   id: string;
-  estado: EstadoEspecialPersonal;
+  estado?: EstadoEspecialPersonal;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   notificarCorreo?: boolean;
   usuarioCodigo: string;
@@ -358,7 +361,8 @@ export const updateEstadoEspecialPersonalApi = async (params: {
 }): Promise<{
   success: boolean;
   id: string;
-  estado: EstadoEspecialPersonal;
+  estado?: EstadoEspecialPersonal;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   solicitudes?: EspecialPersonal[];
   pendingAppsScriptUpdate?: boolean;
@@ -375,12 +379,13 @@ export const updateEstadoEspecialPersonalApi = async (params: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+    throw new Error(data?.error || 'No se pudo actualizar la solicitud.');
   }
   return {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    entregado: data.entregado || params.entregado,
     cantidadAprobada:
       typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
@@ -424,7 +429,8 @@ export const notifyRespuestaEspecialPersonalApi = async (params: {
 
 export const updateEstadoIntExtApi = async (params: {
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   notificarCorreo?: boolean;
   usuarioCodigo: string;
@@ -433,7 +439,8 @@ export const updateEstadoIntExtApi = async (params: {
 }): Promise<{
   success: boolean;
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   solicitudes?: SolicitudIntExt[];
   pendingAppsScriptUpdate?: boolean;
@@ -450,12 +457,13 @@ export const updateEstadoIntExtApi = async (params: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+    throw new Error(data?.error || 'No se pudo actualizar la solicitud.');
   }
   return {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    entregado: data.entregado || params.entregado,
     cantidadAprobada:
       typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
@@ -499,14 +507,16 @@ export const notifyRespuestaIntExtApi = async (params: {
 
 export const updateEstadoObsequioVisitantesApi = async (params: {
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   usuarioCodigo: string;
   usuarioCargo: string;
   usuarioNombre?: string;
 }): Promise<{
   success: boolean;
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   solicitudes?: ObsequioVisitante[];
   pendingAppsScriptUpdate?: boolean;
   error?: string;
@@ -521,12 +531,13 @@ export const updateEstadoObsequioVisitantesApi = async (params: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+    throw new Error(data?.error || 'No se pudo actualizar la solicitud.');
   }
   return {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    entregado: data.entregado || params.entregado,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
   };
@@ -534,7 +545,8 @@ export const updateEstadoObsequioVisitantesApi = async (params: {
 
 export const updateEstadoSolicitudComunidadApi = async (params: {
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   notificarCorreo?: boolean;
   usuarioCodigo: string;
@@ -543,7 +555,8 @@ export const updateEstadoSolicitudComunidadApi = async (params: {
 }): Promise<{
   success: boolean;
   id: string;
-  estado: EstadoSolicitudGeneral;
+  estado?: EstadoSolicitudGeneral;
+  entregado?: EstadoEntregaSolicitud;
   cantidadAprobada?: number;
   solicitudes?: SolicitudComunidad[];
   pendingAppsScriptUpdate?: boolean;
@@ -560,12 +573,13 @@ export const updateEstadoSolicitudComunidadApi = async (params: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'No se pudo actualizar el estado de la solicitud.');
+    throw new Error(data?.error || 'No se pudo actualizar la solicitud.');
   }
   return {
     success: true,
     id: data.id || params.id,
     estado: data.estado || params.estado,
+    entregado: data.entregado || params.entregado,
     cantidadAprobada:
       typeof data.cantidadAprobada === 'number' ? data.cantidadAprobada : params.cantidadAprobada,
     solicitudes: Array.isArray(data.solicitudes) ? data.solicitudes : undefined,
@@ -1212,4 +1226,89 @@ export const restoreDefaultCorreosAutorizadosApi = async (params: {
   };
 };
 
+const BLOQUEOS_TEMPORADA_LOCAL_KEY = 'sfo_bloqueos_temporada_v1';
 
+export function getBloqueosTemporadaLocalCache(): BloqueoTemporadaProducto[] {
+  try {
+    const raw = localStorage.getItem(BLOQUEOS_TEMPORADA_LOCAL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBloqueosTemporadaLocalCache(bloqueos: BloqueoTemporadaProducto[]) {
+  try {
+    localStorage.setItem(
+      BLOQUEOS_TEMPORADA_LOCAL_KEY,
+      JSON.stringify(Array.isArray(bloqueos) ? bloqueos : [])
+    );
+  } catch {}
+}
+
+export const fetchBloqueosTemporadaApi = async (): Promise<{
+  bloqueos: BloqueoTemporadaProducto[];
+  source: string;
+  sheetsSupported: boolean;
+  needsAppsScriptUpdate: boolean;
+}> => {
+  try {
+    const res = await fetch(`/api/bloqueos-temporada?_ts=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Error al consultar bloqueos de temporada');
+    const data = await res.json();
+    const bloqueos: BloqueoTemporadaProducto[] = Array.isArray(data.bloqueos)
+      ? data.bloqueos
+      : [];
+    saveBloqueosTemporadaLocalCache(bloqueos);
+    return {
+      bloqueos,
+      source: data.source || 'local',
+      sheetsSupported: !!data.sheetsSupported,
+      needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
+    };
+  } catch (error) {
+    console.warn('Usando respaldo local para bloqueos de temporada:', error);
+    return {
+      bloqueos: getBloqueosTemporadaLocalCache(),
+      source: 'local',
+      sheetsSupported: false,
+      needsAppsScriptUpdate: true,
+    };
+  }
+};
+
+export const saveBloqueosTemporadaApi = async (params: {
+  bloqueos: BloqueoTemporadaProducto[];
+  usuarioCodigo: string;
+  usuarioCargo: string;
+  usuarioNombre?: string;
+}): Promise<{
+  success: boolean;
+  bloqueos: BloqueoTemporadaProducto[];
+  syncedToDrive: boolean;
+  pendingAppsScriptUpdate: boolean;
+}> => {
+  const res = await fetch('/api/bloqueos-temporada', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'No se pudieron guardar los bloqueos de temporada.');
+  }
+  const bloqueos: BloqueoTemporadaProducto[] = Array.isArray(data.bloqueos)
+    ? data.bloqueos
+    : [];
+  saveBloqueosTemporadaLocalCache(bloqueos);
+  return {
+    success: true,
+    bloqueos,
+    syncedToDrive: !!data.syncedToDrive,
+    pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
+  };
+};

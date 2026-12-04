@@ -93,12 +93,18 @@ function esEstadoNoAprobado(estado?: string): boolean {
   return normalizarTextoEstadoOV(estado) === 'NO APROBADO';
 }
 
+function esEstadoCancelado(estado?: string): boolean {
+  const norm = normalizarTextoEstadoOV(estado);
+  return norm === 'CANCELADO' || norm === 'CANCELADA';
+}
+
 function obtenerEstadoRealOV(s: ObsequioVisitante): EstadoSolicitudGeneral {
   const raw = String(s.estado || '').trim();
   if (!raw || raw.includes('@')) return ESTADO_INICIAL_OV;
   const norm = normalizarTextoEstadoOV(raw);
   if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
   if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  if (norm === 'CANCELADO' || norm === 'CANCELADA') return 'Cancelado';
   if (norm === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
   return ESTADO_INICIAL_OV;
 }
@@ -904,12 +910,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               )}
 
               <div className="flex justify-between">
-                <span className="text-slate-500">Semana:</span>
-                <span className="font-bold text-[#E60000]">
-                  Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
-                </span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-slate-500">Fecha Entrega:</span>
                 <span className="font-semibold text-slate-900">
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
@@ -1427,7 +1427,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Fecha Entrega */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -1488,21 +1488,6 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                     {errores.horaEntrega}
                   </p>
                 )}
-              </div>
-
-              {/* Semana calculada automáticamente */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Semana
-                </label>
-                <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                  <span className="text-sm font-extrabold text-[#E60000]">
-                    Semana {semanaCalculada}
-                  </span>
-                  <span className="text-[11px] text-slate-500 truncate">
-                    {fechaEntrega ? formatDateSpanish(fechaEntrega) : ''}
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -1853,6 +1838,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                             ? 'text-amber-700'
                             : esEstadoNoAprobado(estadoMostrar)
                             ? 'text-rose-700'
+                            : esEstadoCancelado(estadoMostrar)
+                            ? 'text-slate-600'
                             : 'text-emerald-700'
                         }`}
                       >

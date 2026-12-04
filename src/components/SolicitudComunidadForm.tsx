@@ -1036,12 +1036,6 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                 <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Semana:</span>
-                <span className="font-bold text-[#E60000]">
-                  Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
-                </span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-slate-500">Fecha Entrega:</span>
                 <span className="font-semibold text-slate-900">
                   {formatDateSpanish(primeraExitosa.fechaEntrega)}
@@ -1513,8 +1507,8 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
               </h3>
             </div>
 
-            {/* Motivo (lista desplegable), Fecha de Entrega y Semana */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            {/* Motivo (lista desplegable) y Fecha de Entrega */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <div>
                 <label
                   htmlFor="select-motivo-sc"
@@ -1646,18 +1640,6 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                     {errores.fechaEntrega}
                   </p>
                 )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Semana
-                </label>
-                <div className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 font-extrabold text-[#E60000] flex items-center justify-between gap-2">
-                  <span className="shrink-0">Semana {semanaCalculada}</span>
-                  <span className="text-[11px] font-medium text-slate-500 truncate">
-                    {fechaEntrega ? formatDateSpanish(fechaEntrega) : '—'}
-                  </span>
-                </div>
               </div>
             </div>
           </div>
@@ -2186,6 +2168,8 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                     estadoNormalizado === 'aprobado' || estadoNormalizado === 'aprobada';
                   const esNoAprobado =
                     estadoNormalizado === 'no aprobado' || estadoNormalizado === 'no aprobada';
+                  const esCancelado =
+                    estadoNormalizado === 'cancelado' || estadoNormalizado === 'cancelada';
                   return (
                     <tr key={`${s.id}-${s.entidad}-${idx}`} className="hover:bg-slate-50/80">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#0a2958] whitespace-nowrap">
@@ -2214,6 +2198,8 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : esNoAprobado
                               ? 'bg-rose-50 text-[#E60000] border-rose-200'
+                              : esCancelado
+                              ? 'bg-slate-100 text-slate-700 border-slate-300'
                               : 'bg-amber-50 text-amber-800 border-amber-200'
                           }`}
                         >

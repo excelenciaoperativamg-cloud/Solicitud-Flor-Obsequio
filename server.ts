@@ -15,6 +15,7 @@ import solicitudComunidadHandler from './api/_handlers/solicitud-comunidad.js';
 import obsequioVisitantesHandler from './api/_handlers/obsequio-visitantes.js';
 import permisosHandler from './api/_handlers/permisos.js';
 import correosAutorizadosHandler from './api/_handlers/correos-autorizados.js';
+import bloqueosTemporadaHandler from './api/_handlers/bloqueos-temporada.js';
 import maestroSyncHandler from './api/_handlers/maestro-sync-from-drive.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -43,6 +44,7 @@ app.all('/api/solicitud-comunidad/carta/:file', (req, res) => solicitudComunidad
 app.all('/api/obsequio-visitantes', (req, res) => obsequioVisitantesHandler(req, res));
 app.all('/api/permisos', (req, res) => permisosHandler(req, res));
 app.all('/api/correos-autorizados', (req, res) => correosAutorizadosHandler(req, res));
+app.all('/api/bloqueos-temporada', (req, res) => bloqueosTemporadaHandler(req, res));
 app.all('/api/maestro/sync-from-drive', (req, res) => maestroSyncHandler(req, res));
 
 // Iniciar servidor Vite o estático

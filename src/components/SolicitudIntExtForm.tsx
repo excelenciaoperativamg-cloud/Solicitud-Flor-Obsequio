@@ -118,12 +118,18 @@ function esEstadoNoAprobado(estado?: string): boolean {
   return normalizarTextoEstado(estado) === 'NO APROBADO';
 }
 
+function esEstadoCancelado(estado?: string): boolean {
+  const norm = normalizarTextoEstado(estado);
+  return norm === 'CANCELADO' || norm === 'CANCELADA';
+}
+
 function obtenerEstadoRealIntExt(s: SolicitudIntExt): EstadoSolicitudGeneral {
   const raw = String(s.estado || '').trim();
   if (!raw || raw.includes('@')) return ESTADO_INICIAL_INT_EXT;
   const norm = normalizarTextoEstado(raw);
   if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
   if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  if (norm === 'CANCELADO' || norm === 'CANCELADA') return 'Cancelado';
   if (norm === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
   return ESTADO_INICIAL_INT_EXT;
 }
@@ -963,12 +969,6 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                     <span className="font-bold text-slate-900">{primeraExitosa.motivo}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Semana:</span>
-                    <span className="font-bold text-[#E60000]">
-                      Semana {primeraExitosa.semana || getISOWeekNumber(primeraExitosa.fechaEntrega)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
                     <span className="text-slate-500">Fecha Entrega:</span>
                     <span className="font-semibold text-slate-900">
                       {formatDateSpanish(primeraExitosa.fechaEntrega)}
@@ -1149,9 +1149,6 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 <h3 className="text-sm font-extrabold text-[#0a2958]">
                   Formulario deshabilitado ({ventanaEmpresa.nombreDia})
                 </h3>
-                <p className="text-xs font-bold text-slate-800">
-                  {ventanaEmpresa.mensajeNota}
-                </p>
                 <p className="text-xs text-rose-800 font-medium">
                   {ventanaEmpresa.mensajeCerrado} Puede consultar las solicitudes registradas en la tabla inferior.
                 </p>
@@ -1160,10 +1157,6 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="font-extrabold text-[#0a2958]">{ventanaEmpresa.mensajeNota}</p>
-          </div>
           {!ventanaEmpresa.abierto && esAdminSistema && (
             <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-[#0a2958] text-xs flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-[#0a2958] shrink-0" />
@@ -2147,6 +2140,8 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                             ? 'text-amber-700'
                             : esEstadoNoAprobado(estadoMostrar)
                             ? 'text-rose-700'
+                            : esEstadoCancelado(estadoMostrar)
+                            ? 'text-slate-600'
                             : 'text-emerald-700'
                         }`}
                       >

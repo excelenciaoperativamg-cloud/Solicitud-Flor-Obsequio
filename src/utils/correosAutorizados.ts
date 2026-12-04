@@ -3,6 +3,7 @@ import {
   CorreoAutorizadoFormKey,
   CorreosAutorizadosMap,
   CorreosPorProductoMap,
+  EstadoEntregaSolicitud,
   EstadoSolicitudGeneral,
   GrupoProductoCorreoKey,
 } from '../types';
@@ -11,6 +12,13 @@ export const ESTADOS_SOLICITUD_GENERAL: EstadoSolicitudGeneral[] = [
   'Pendiente Aprobación',
   'Aprobado',
   'No Aprobado',
+  'Cancelado',
+];
+
+export const ESTADOS_ENTREGA_SOLICITUD: EstadoEntregaSolicitud[] = [
+  'En Espera',
+  'Entregado',
+  'Cancelado',
 ];
 
 export const EMAIL_CORREO_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -20,7 +20,9 @@ const PRODUCTOS_POR_SEDE = {
 };
 const MOTIVO_FIJO_OV = 'Visitante';
 const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
-const ESTADOS_PERMITIDOS_GENERAL = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
+const ESTADOS_PERMITIDOS_GENERAL = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado', 'Cancelado'];
+const ENTREGADO_INICIAL_OV = 'En Espera';
+const ENTREGADOS_PERMITIDOS_OV = ['En Espera', 'Entregado', 'Cancelado'];
 
 function inferirSedePorProducto(producto) {
   const p = String(producto || '').trim().toLowerCase();
@@ -92,8 +94,16 @@ function normalizarEstadoGeneral(estadoRaw) {
   const comp = normalizarTextoComp(estadoRaw);
   if (comp === 'APROBADO' || comp === 'APROBADA') return 'Aprobado';
   if (comp === 'NO APROBADO' || comp === 'NO APROBADA') return 'No Aprobado';
+  if (comp === 'CANCELADO' || comp === 'CANCELADA') return 'Cancelado';
   if (comp === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
   return null;
+}
+
+function normalizarEntregadoOV(raw) {
+  const comp = normalizarTextoComp(raw);
+  if (comp === 'SI' || comp === 'ENTREGADO' || comp === 'ENTREGADA') return 'Entregado';
+  if (comp === 'CANCELADO' || comp === 'CANCELADA') return 'Cancelado';
+  return ENTREGADO_INICIAL_OV;
 }
 
 function normalizarHoraEntrega(raw) {
@@ -138,6 +148,7 @@ function normalizarObsequioVisitante(s) {
     observacion: String(s?.observacion || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
+    entregado: normalizarEntregadoOV(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -301,12 +312,30 @@ export default async function handler(req, res) {
         }
 
         const idTarget = String(body?.id || '').trim();
-        const nuevoEstado = String(body?.estado || '').trim();
-        if (!idTarget || !ESTADOS_PERMITIDOS_GENERAL.includes(nuevoEstado)) {
+        const nuevoEstado = String(body?.estado ?? '').trim();
+        const hasEstado = nuevoEstado !== '';
+        if (hasEstado && !ESTADOS_PERMITIDOS_GENERAL.includes(nuevoEstado)) {
           return res.status(400).json({
             success: false,
             error:
-              'Debe indicar un Id válido y un estado permitido (Pendiente Aprobación, Aprobado o No Aprobado).',
+              'Estado no permitido. Use Pendiente Aprobación, Aprobado, No Aprobado o Cancelado.',
+          });
+        }
+
+        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        const hasEntregado = nuevoEntregado !== '';
+        if (hasEntregado && !ENTREGADOS_PERMITIDOS_OV.includes(nuevoEntregado)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Valor de Entregado no permitido. Use En Espera, Entregado o Cancelado.',
+          });
+        }
+
+        if (!idTarget || (!hasEstado && !hasEntregado)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Debe indicar un Id válido y al menos un campo a actualizar.',
           });
         }
 
@@ -320,13 +349,17 @@ export default async function handler(req, res) {
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_obsequio_visitantes',
                 id: idTarget,
-                estado: nuevoEstado,
+                ...(hasEstado ? { estado: nuevoEstado } : {}),
+                ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
               });
               if (Array.isArray(updRes?.solicitudesObsequioVisitantes)) {
                 existentes = updRes.solicitudesObsequioVisitantes.map((r) =>
                   normalizarObsequioVisitante({ ...r, syncedToDrive: true })
                 );
+              }
+              if (hasEntregado && sheetData?.supportsEntregadoConsolidado !== true) {
+                pendingAppsScriptUpdate = true;
               }
             } else {
               pendingAppsScriptUpdate = true;
@@ -338,10 +371,16 @@ export default async function handler(req, res) {
         }
 
         let encontradoLocal = false;
+        let itemActualizado = null;
         const actualizadas = existentes.map((r) => {
           if (String(r?.id || '').trim().toUpperCase() === idTarget.toUpperCase()) {
             encontradoLocal = true;
-            return normalizarObsequioVisitante({ ...r, estado: nuevoEstado });
+            itemActualizado = normalizarObsequioVisitante({
+              ...r,
+              ...(hasEstado ? { estado: nuevoEstado } : {}),
+              ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
+            });
+            return itemActualizado;
           }
           return normalizarObsequioVisitante(r);
         });
@@ -353,7 +392,8 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           id: idTarget,
-          estado: nuevoEstado,
+          estado: hasEstado ? nuevoEstado : itemActualizado?.estado,
+          entregado: hasEntregado ? nuevoEntregado : itemActualizado?.entregado,
           solicitudes: actualizadas,
           pendingAppsScriptUpdate,
         });
@@ -556,6 +596,7 @@ export default async function handler(req, res) {
           observacion: String(item.observacion || '').trim(),
           notificado: notificadoFinal,
           estado: estadoFinal,
+          entregado: ENTREGADO_INICIAL_OV,
         };
 
         let syncedToDrive = false;

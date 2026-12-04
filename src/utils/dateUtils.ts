@@ -37,7 +37,10 @@ export const getISOWeekNumber = (dateString: string): number => {
   if (!dateString) return 1;
   try {
     const [year, month, day] = dateString.split('-').map(Number);
+    // Calendario laboral Domingo a Sábado: desplazar +1 día alinea Dom–Sáb con Lun–Dom ISO
+    // Ej. 2026-12-06 (Dom) a 2026-12-12 (Sáb) → Semana 50
     const date = new Date(Date.UTC(year, month - 1, day));
+    date.setUTCDate(date.getUTCDate() + 1);
     date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
     const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
     const weekNo = Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
@@ -60,17 +63,16 @@ export const getTodayString = (): string => {
   return `${year}-${month}-${day}`;
 };
 
-/** Viernes de la misma semana laboral (lun–vie) a partir de una fecha. */
+/** Viernes de la misma semana laboral (domingo–sábado) a partir de una fecha. */
 export const getFridayOfSameWeek = (fromDate?: Date): Date => {
   const d = fromDate ? new Date(fromDate) : new Date();
   d.setHours(0, 0, 0, 0);
   const day = d.getDay(); // 0=dom … 5=vie … 6=sáb
-  // Llevar al lunes de esa semana y sumar 4 → viernes
-  const toMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(d);
-  monday.setDate(d.getDate() + toMonday);
-  const friday = new Date(monday);
-  friday.setDate(monday.getDate() + 4);
+  // Llevar al domingo de esa semana (Dom–Sáb) y sumar 5 → viernes
+  const sunday = new Date(d);
+  sunday.setDate(d.getDate() - day);
+  const friday = new Date(sunday);
+  friday.setDate(sunday.getDate() + 5);
   friday.setHours(0, 0, 0, 0);
   return friday;
 };
@@ -107,7 +109,8 @@ export const getVentanaSolicitud = (now = new Date()): VentanaSolicitud => {
   const day = now.getDay();
   const nombres = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const friday = getFridayOfSameWeek(now);
-  if (day === 0 || day === 6) {
+  // En semana Domingo–Sábado, el sábado (6) ya pasó el viernes de esa semana → siguiente viernes
+  if (day === 6) {
     friday.setDate(friday.getDate() + 7);
   }
   const fechaEntrega = toDateString(friday);
@@ -124,10 +127,10 @@ export const getVentanaSolicitud = (now = new Date()): VentanaSolicitud => {
   if (!abierto) {
     if (day === 0 || day === 6) {
       mensajeCerrado =
-        'El formulario solo está habilitado los lunes y martes. Vuelva el próximo lunes para solicitar el obsequio de esa semana.';
+        'El formulario solo está habilitado los lunes y martes. Vuelva el próximo lunes para solicitar el obsequio.';
     } else {
       mensajeCerrado =
-        'El formulario solo está habilitado los dos primeros días hábiles (lunes y martes). La ventana de esta semana ya cerró.';
+        'El formulario solo está habilitado los dos primeros días hábiles (lunes y martes). La ventana de solicitud ya cerró.';
     }
   }
 
@@ -158,8 +161,7 @@ export const getVentanaEspecialesEmpresa = (
   const day = now.getDay();
   const nombres = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const abierto = day >= 1 && day <= 4; // Lunes (1) a Jueves (4)
-  const mensajeNota =
-    'Los ramos se deben solicitar antes del jueves de cada semana para la siguiente.';
+  const mensajeNota = '';
   const mensajeCerrado = abierto
     ? ''
     : 'Este formulario se encuentra deshabilitado los días viernes, sábado y domingo.';
@@ -195,7 +197,7 @@ export const getUpcomingFridays = (count = 6): Array<{ dateString: string; label
     });
     fridays.push({
       dateString,
-      label: `Viernes, ${label}${i === 0 ? ' (Esta semana)' : ''}`,
+      label: `Viernes, ${label}`,
       isNext: i === 0,
     });
     currentFriday = new Date(currentFriday.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -340,3 +342,102 @@ export const verificarReglaNoReclamoMes = (
   return { bloqueado: false, mesClave: mesActual, mesNombre };
 };
 
+export const PRODUCTOS_TEMPORADA = ['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as const;
+export type ProductoTemporada = (typeof PRODUCTOS_TEMPORADA)[number];
+
+export const normalizarProductoTemporada = (valor?: string | null): ProductoTemporada | null => {
+  const norm = String(valor || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!norm) return null;
+  if (norm.includes('clavel')) return 'Clavel';
+  if (norm.includes('alstroemeria')) return 'Alstroemeria';
+  if (norm.includes('gypso')) return 'Gypso';
+  if (norm.includes('rosa') || norm.includes('bouquet')) return 'Rosa';
+  return null;
+};
+
+export const formatearMensajeBloqueoTemporada = (
+  semana: string | number,
+  motivo: string,
+  producto?: string
+): string => {
+  const sem = String(semana || '').replace(/[^\d]/g, '') || String(semana || '').trim();
+  let mot = String(motivo || '').trim() || 'temporada';
+  mot = mot.replace(/^por\s+motivos?\s+de\s+/i, '').replace(/^motivos?\s+de\s+/i, '').trim();
+  const prodTxt = String(producto || '').trim();
+  return `Durante la semana ${sem}, por motivos de ${mot} no hay disponibilidad del producto${
+    prodTxt ? ` ${prodTxt}` : ''
+  }.`;
+};
+
+export const obtenerEtiquetaSemanasRango = (fechaInicio: string, fechaFin: string): string => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaInicio) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaFin)) {
+    return '';
+  }
+  const s1 = getISOWeekNumber(fechaInicio);
+  const s2 = getISOWeekNumber(fechaFin);
+  if (s1 === s2) return `Semana ${s1}`;
+  return `Semana ${s1} - Semana ${s2}`;
+};
+
+export interface EvaluacionBloqueoTemporada {
+  bloqueado: boolean;
+  motivo?: string;
+  mensaje?: string;
+  bloqueoId?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
+}
+
+export const evaluarBloqueoTemporadaProducto = (
+  bloqueos: Array<{
+    id?: string;
+    producto?: string;
+    fechaInicio?: string;
+    fechaFin?: string;
+    motivo?: string;
+    activo?: boolean;
+  }>,
+  producto: string | null | undefined,
+  fechaEntrega: string,
+  semanaNumero?: string | number
+): EvaluacionBloqueoTemporada => {
+  const prodNorm = normalizarProductoTemporada(producto);
+  if (!prodNorm || !Array.isArray(bloqueos) || bloqueos.length === 0) {
+    return { bloqueado: false };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fechaEntrega || '').trim())) {
+    return { bloqueado: false };
+  }
+
+  const viernesSemana = String(fechaEntrega).trim();
+  const domingoSemana = addDaysToDateString(viernesSemana, -5);
+  const sabadoSemana = addDaysToDateString(viernesSemana, 1);
+  const sem = semanaNumero ?? getISOWeekNumber(viernesSemana);
+
+  for (const b of bloqueos) {
+    if (!b || b.activo === false) continue;
+    const bProd = normalizarProductoTemporada(b.producto);
+    if (bProd !== prodNorm) continue;
+    const inicio = String(b.fechaInicio || '').trim();
+    const fin = String(b.fechaFin || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !/^\d{4}-\d{2}-\d{2}$/.test(fin)) continue;
+
+    if (inicio <= sabadoSemana && fin >= domingoSemana) {
+      const motivo = String(b.motivo || '').trim() || 'temporada';
+      return {
+        bloqueado: true,
+        motivo,
+        mensaje: formatearMensajeBloqueoTemporada(sem, motivo, prodNorm),
+        bloqueoId: b.id,
+        fechaInicio: inicio,
+        fechaFin: fin,
+      };
+    }
+  }
+
+  return { bloqueado: false };
+};

@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Layers,
   MailCheck,
+  CalendarOff,
 } from 'lucide-react';
 import { TrabajadorMaestro, PermisosFormulariosMap } from '../types';
 import { DriveConfig } from '../services/apiClient';
@@ -44,7 +45,8 @@ export type TabNavegacion =
   | 'consolidado'
   | 'maestro'
   | 'permisos'
-  | 'correos-autorizados';
+  | 'correos-autorizados'
+  | 'bloqueos-temporada';
 
 interface SidebarNavegacionProps {
   activeTab: TabNavegacion;
@@ -113,6 +115,7 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
   const maestroActivo = activeTab === 'maestro';
   const permisosActivo = activeTab === 'permisos';
   const correosActivo = activeTab === 'correos-autorizados';
+  const bloqueosActivo = activeTab === 'bloqueos-temporada';
 
   const iniciales = obtenerIniciales(sesion.nombre);
 
@@ -675,6 +678,25 @@ export const SidebarNavegacion: React.FC<SidebarNavegacionProps> = ({
                 >
                   <MailCheck className="w-4 h-4 shrink-0" />
                   {!colapsado && <span className="truncate">Correos Autorizados</span>}
+                </button>
+              )}
+
+              {esAdminSistema && (
+                <button
+                  type="button"
+                  onClick={() => manejarSeleccion('bloqueos-temporada')}
+                  aria-current={bloqueosActivo ? 'page' : undefined}
+                  title="Bloqueos de Temporada"
+                  className={`w-full flex items-center ${
+                    colapsado ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2.5'
+                  } rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    bloqueosActivo
+                      ? 'bg-[#E60000] text-white shadow-sm'
+                      : 'text-slate-100 hover:bg-white/10'
+                  }`}
+                >
+                  <CalendarOff className="w-4 h-4 shrink-0" />
+                  {!colapsado && <span className="truncate">Bloqueos de Temporada</span>}
                 </button>
               )}
 

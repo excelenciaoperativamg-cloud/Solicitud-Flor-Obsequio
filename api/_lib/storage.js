@@ -22,6 +22,7 @@ let cacheMaestro = null;
 let cacheConfig = null;
 let cachePermisosFormularios = null;
 let cacheCorreosAutorizados = null;
+let cacheBloqueosTemporada = null;
 
 function resolvePath(filename) {
   const tmpPath = path.join('/tmp', filename);
@@ -140,6 +141,19 @@ export function getCorreosAutorizadosStorage() {
 export function saveCorreosAutorizadosStorage(data) {
   cacheCorreosAutorizados = data;
   safeWrite('correos-autorizados.json', data);
+}
+
+export function getBloqueosTemporadaStorage() {
+  if (cacheBloqueosTemporada) return cacheBloqueosTemporada;
+  const saved = safeRead('bloqueos-temporada.json', []);
+  cacheBloqueosTemporada = Array.isArray(saved) ? saved : [];
+  return cacheBloqueosTemporada;
+}
+
+export function saveBloqueosTemporadaStorage(data) {
+  const arr = Array.isArray(data) ? data : [];
+  cacheBloqueosTemporada = arr;
+  safeWrite('bloqueos-temporada.json', arr);
 }
 
 export function saveCartaLocalFile(filename, buffer) {

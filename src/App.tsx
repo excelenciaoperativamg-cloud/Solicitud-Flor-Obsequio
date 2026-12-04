@@ -16,6 +16,7 @@ import { SolicitudesTable } from './components/SolicitudesTable';
 import { MaestroTrabajadores } from './components/MaestroTrabajadores';
 import { PermisosFormulariosPanel } from './components/PermisosFormulariosPanel';
 import { CorreosAutorizadosPanel } from './components/CorreosAutorizadosPanel';
+import { BloqueosTemporadaPanel } from './components/BloqueosTemporadaPanel';
 import { LoginCodigo } from './components/LoginCodigo';
 import { DriveConfigModal } from './components/DriveConfigModal';
 import { SidebarNavegacion, TabNavegacion } from './components/SidebarNavegacion';
@@ -30,7 +31,9 @@ import {
   PermisosFormulariosMap,
   CorreoAutorizadoFormKey,
   CorreosAutorizadosMap,
+  EstadoEntregaSolicitud,
   EstadoSolicitudGeneral,
+  BloqueoTemporadaProducto,
 } from './types';
 import {
   TRABAJADORES_INICIALES,
@@ -64,6 +67,9 @@ import {
   saveCorreosAutorizadosApi,
   restoreDefaultCorreosAutorizadosApi,
   getCorreosAutorizadosLocalCache,
+  fetchBloqueosTemporadaApi,
+  saveBloqueosTemporadaApi,
+  getBloqueosTemporadaLocalCache,
   fetchMaestroApi,
   fetchMaestroConEstadoApi,
   getMaestroLocalCache,
@@ -175,6 +181,12 @@ export default function App() {
   const [correosSheetsSupported, setCorreosSheetsSupported] = useState<boolean>(false);
   const [correosNeedsAppsScriptUpdate, setCorreosNeedsAppsScriptUpdate] = useState<boolean>(false);
 
+  const [bloqueosTemporada, setBloqueosTemporada] = useState<BloqueoTemporadaProducto[]>(() =>
+    getBloqueosTemporadaLocalCache()
+  );
+  const [bloqueosSheetsSupported, setBloqueosSheetsSupported] = useState<boolean>(false);
+  const [bloqueosNeedsAppsScriptUpdate, setBloqueosNeedsAppsScriptUpdate] = useState<boolean>(false);
+
   const esAdminSistema = esAdministradorSistema(sesion);
   const puedeVerMaestro = puedeVerHojaMaestro(sesion);
   const puedeVerPersonal = puedeVerSolicitudPersonal(sesion, permisosFormularios);
@@ -236,7 +248,8 @@ export default function App() {
       (activeTab === 'solicitudes' && puedeVerResumen) ||
       (activeTab === 'maestro' && puedeVerMaestro) ||
       (activeTab === 'permisos' && esAdminSistema) ||
-      (activeTab === 'correos-autorizados' && esAdminSistema);
+      (activeTab === 'correos-autorizados' && esAdminSistema) ||
+      (activeTab === 'bloqueos-temporada' && esAdminSistema);
 
     if (!tienePermisoActual) {
       const destino = obtenerPrimeraTabPermitida();
@@ -319,6 +332,13 @@ export default function App() {
               setCorreosAutorizados(correosRes.correosAutorizados);
               setCorreosSheetsSupported(!!correosRes.sheetsSupported);
               setCorreosNeedsAppsScriptUpdate(!!correosRes.needsAppsScriptUpdate);
+            }
+          }),
+          fetchBloqueosTemporadaApi().then((blqRes) => {
+            if (!cancelado && Array.isArray(blqRes?.bloqueos)) {
+              setBloqueosTemporada(blqRes.bloqueos);
+              setBloqueosSheetsSupported(!!blqRes.sheetsSupported);
+              setBloqueosNeedsAppsScriptUpdate(!!blqRes.needsAppsScriptUpdate);
             }
           }),
           getDriveConfigApi().then((cfg) => {
@@ -419,6 +439,25 @@ export default function App() {
           setCorreosAutorizados(correosRes.correosAutorizados);
           setCorreosSheetsSupported(!!correosRes.sheetsSupported);
           setCorreosNeedsAppsScriptUpdate(!!correosRes.needsAppsScriptUpdate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, activeTab]);
+
+  // Refrescar bloqueos de temporada al abrir Solicitud Ramo o el módulo de Bloqueos de Temporada
+  useEffect(() => {
+    if (!sesion) return;
+    if (activeTab !== 'formulario' && activeTab !== 'bloqueos-temporada') return;
+    let cancelado = false;
+    fetchBloqueosTemporadaApi()
+      .then((blqRes) => {
+        if (!cancelado && Array.isArray(blqRes?.bloqueos)) {
+          setBloqueosTemporada(blqRes.bloqueos);
+          setBloqueosSheetsSupported(!!blqRes.sheetsSupported);
+          setBloqueosNeedsAppsScriptUpdate(!!blqRes.needsAppsScriptUpdate);
         }
       })
       .catch(() => {});
@@ -606,9 +645,10 @@ export default function App() {
 
   const handleActualizarEstadoIntExt = async (
     id: string,
-    estado: EstadoSolicitudGeneral,
+    estado?: EstadoSolicitudGeneral,
     cantidadAprobada?: number,
-    notificarCorreo?: boolean
+    notificarCorreo?: boolean,
+    entregado?: EstadoEntregaSolicitud
   ): Promise<{
     success: boolean;
     error?: string;
@@ -622,6 +662,7 @@ export default function App() {
       const res = await updateEstadoIntExtApi({
         id,
         estado,
+        entregado,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -636,7 +677,8 @@ export default function App() {
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
               ? {
                   ...item,
-                  estado,
+                  ...(estado ? { estado } : {}),
+                  ...(entregado ? { entregado } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -647,12 +689,16 @@ export default function App() {
           )
         );
       }
+      const descCambio =
+        entregado && !estado
+          ? `Entregado de ${id} actualizado a ${entregado}`
+          : `Estado de ${id} actualizado a ${estado || res.estado || ''}`;
       mostrarToast(
         res.pendingAppsScriptUpdate
-          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          ? `${descCambio} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
           : res.emailNotification?.sent
-          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
-          : `Estado de ${id} actualizado a ${estado}.`
+          ? `${descCambio} y notificación enviada a ${res.emailNotification.to}.`
+          : `${descCambio}.`
       );
       return {
         success: true,
@@ -662,7 +708,7 @@ export default function App() {
     } catch (err: any) {
       return {
         success: false,
-        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+        error: err.message || 'No se pudo actualizar la solicitud.',
       };
     }
   };
@@ -756,9 +802,10 @@ export default function App() {
 
   const handleActualizarEstadoEspecialPersonal = async (
     id: string,
-    estado: EstadoEspecialPersonal,
+    estado?: EstadoEspecialPersonal,
     cantidadAprobada?: number,
-    notificarCorreo?: boolean
+    notificarCorreo?: boolean,
+    entregado?: EstadoEntregaSolicitud
   ): Promise<{
     success: boolean;
     error?: string;
@@ -772,6 +819,7 @@ export default function App() {
       const res = await updateEstadoEspecialPersonalApi({
         id,
         estado,
+        entregado,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -786,7 +834,8 @@ export default function App() {
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
               ? {
                   ...item,
-                  estado,
+                  ...(estado ? { estado } : {}),
+                  ...(entregado ? { entregado } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -797,12 +846,16 @@ export default function App() {
           )
         );
       }
+      const descCambio =
+        entregado && !estado
+          ? `Entregado de ${id} actualizado a ${entregado}`
+          : `Estado de ${id} actualizado a ${estado || res.estado || ''}`;
       mostrarToast(
         res.pendingAppsScriptUpdate
-          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          ? `${descCambio} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
           : res.emailNotification?.sent
-          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
-          : `Estado de ${id} actualizado a ${estado}.`
+          ? `${descCambio} y notificación enviada a ${res.emailNotification.to}.`
+          : `${descCambio}.`
       );
       return {
         success: true,
@@ -812,7 +865,7 @@ export default function App() {
     } catch (err: any) {
       return {
         success: false,
-        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+        error: err.message || 'No se pudo actualizar la solicitud.',
       };
     }
   };
@@ -906,9 +959,10 @@ export default function App() {
 
   const handleActualizarEstadoSolicitudComunidad = async (
     id: string,
-    estado: EstadoSolicitudGeneral,
+    estado?: EstadoSolicitudGeneral,
     cantidadAprobada?: number,
-    notificarCorreo?: boolean
+    notificarCorreo?: boolean,
+    entregado?: EstadoEntregaSolicitud
   ): Promise<{
     success: boolean;
     error?: string;
@@ -922,6 +976,7 @@ export default function App() {
       const res = await updateEstadoSolicitudComunidadApi({
         id,
         estado,
+        entregado,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -936,7 +991,8 @@ export default function App() {
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
               ? {
                   ...item,
-                  estado,
+                  ...(estado ? { estado } : {}),
+                  ...(entregado ? { entregado } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -947,12 +1003,16 @@ export default function App() {
           )
         );
       }
+      const descCambio =
+        entregado && !estado
+          ? `Entregado de ${id} actualizado a ${entregado}`
+          : `Estado de ${id} actualizado a ${estado || res.estado || ''}`;
       mostrarToast(
         res.pendingAppsScriptUpdate
-          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          ? `${descCambio} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
           : res.emailNotification?.sent
-          ? `Estado de ${id} actualizado a ${estado} y notificación enviada a ${res.emailNotification.to}.`
-          : `Estado de ${id} actualizado a ${estado}.`
+          ? `${descCambio} y notificación enviada a ${res.emailNotification.to}.`
+          : `${descCambio}.`
       );
       return {
         success: true,
@@ -962,7 +1022,7 @@ export default function App() {
     } catch (err: any) {
       return {
         success: false,
-        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+        error: err.message || 'No se pudo actualizar la solicitud.',
       };
     }
   };
@@ -1053,7 +1113,8 @@ export default function App() {
 
   const handleActualizarEstadoObsequioVisitantes = async (
     id: string,
-    estado: EstadoSolicitudGeneral
+    estado?: EstadoSolicitudGeneral,
+    entregado?: EstadoEntregaSolicitud
   ): Promise<{
     success: boolean;
     error?: string;
@@ -1066,6 +1127,7 @@ export default function App() {
       const res = await updateEstadoObsequioVisitantesApi({
         id,
         estado,
+        entregado,
         usuarioCodigo: sesion.codigo || '',
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre || '',
@@ -1076,15 +1138,23 @@ export default function App() {
         setObsequioVisitantes((prev) =>
           prev.map((item) =>
             String(item.id || '').trim().toUpperCase() === id.trim().toUpperCase()
-              ? { ...item, estado }
+              ? {
+                  ...item,
+                  ...(estado ? { estado } : {}),
+                  ...(entregado ? { entregado } : {}),
+                }
               : item
           )
         );
       }
+      const descCambio =
+        entregado && !estado
+          ? `Entregado de ${id} actualizado a ${entregado}`
+          : `Estado de ${id} actualizado a ${estado || res.estado || ''}`;
       mostrarToast(
         res.pendingAppsScriptUpdate
-          ? `Estado de ${id} actualizado a ${estado} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
-          : `Estado de ${id} actualizado a ${estado}.`
+          ? `${descCambio} en respaldo local (actualice Apps Script para sincronizar con Sheets).`
+          : `${descCambio}.`
       );
       return {
         success: true,
@@ -1093,7 +1163,7 @@ export default function App() {
     } catch (err: any) {
       return {
         success: false,
-        error: err.message || 'No se pudo actualizar el estado de la solicitud.',
+        error: err.message || 'No se pudo actualizar la solicitud.',
       };
     }
   };
@@ -1111,9 +1181,10 @@ export default function App() {
   const handleActualizarEstadoConsolidado = async (
     moduloKey: ModuloConsolidadoKey,
     id: string,
-    estado: EstadoSolicitudGeneral,
+    estado?: EstadoSolicitudGeneral,
     cantidadAprobada?: number,
-    notificarCorreo?: boolean
+    notificarCorreo?: boolean,
+    entregado?: EstadoEntregaSolicitud
   ): Promise<{
     success: boolean;
     error?: string;
@@ -1124,20 +1195,28 @@ export default function App() {
       case 'especiales-personal':
         return handleActualizarEstadoEspecialPersonal(
           id,
-          estado as EstadoEspecialPersonal,
+          estado as EstadoEspecialPersonal | undefined,
           cantidadAprobada,
-          notificarCorreo
+          notificarCorreo,
+          entregado
         );
       case 'int-ext':
-        return handleActualizarEstadoIntExt(id, estado, cantidadAprobada, notificarCorreo);
+        return handleActualizarEstadoIntExt(
+          id,
+          estado,
+          cantidadAprobada,
+          notificarCorreo,
+          entregado
+        );
       case 'obsequio-visitantes':
-        return handleActualizarEstadoObsequioVisitantes(id, estado);
+        return handleActualizarEstadoObsequioVisitantes(id, estado, entregado);
       case 'solicitud-comunidad':
         return handleActualizarEstadoSolicitudComunidad(
           id,
           estado,
           cantidadAprobada,
-          notificarCorreo
+          notificarCorreo,
+          entregado
         );
       default:
         return { success: false, error: 'Módulo no soportado para cambio de estado.' };
@@ -1274,6 +1353,52 @@ export default function App() {
         error: err?.message || 'No se pudieron restaurar los correos autorizados',
       };
     }
+  };
+
+  const handleGuardarBloqueosTemporada = async (
+    nuevosBloqueos: BloqueoTemporadaProducto[]
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    syncedToDrive?: boolean;
+    pendingAppsScriptUpdate?: boolean;
+  }> => {
+    if (!sesion) {
+      return { success: false, error: 'No hay sesión activa.' };
+    }
+    try {
+      const res = await saveBloqueosTemporadaApi({
+        bloqueos: nuevosBloqueos,
+        usuarioCodigo: sesion.codigo,
+        usuarioCargo: sesion.cargo || '',
+        usuarioNombre: sesion.nombre,
+      });
+      setBloqueosTemporada(res.bloqueos);
+      setBloqueosNeedsAppsScriptUpdate(res.pendingAppsScriptUpdate);
+      setBloqueosSheetsSupported(!res.pendingAppsScriptUpdate);
+      mostrarToast(
+        res.syncedToDrive
+          ? 'Bloqueos de temporada guardados y sincronizados con Google Drive'
+          : 'Bloqueos de temporada actualizados correctamente'
+      );
+      return {
+        success: true,
+        syncedToDrive: res.syncedToDrive,
+        pendingAppsScriptUpdate: res.pendingAppsScriptUpdate,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Error al guardar los bloqueos de temporada',
+      };
+    }
+  };
+
+  const handleRecargarBloqueosTemporada = async () => {
+    const res = await fetchBloqueosTemporadaApi();
+    setBloqueosTemporada(res.bloqueos || []);
+    setBloqueosSheetsSupported(!!res.sheetsSupported);
+    setBloqueosNeedsAppsScriptUpdate(!!res.needsAppsScriptUpdate);
   };
 
   const handleRecargarMaestroSilencioso = async () => {
@@ -1413,6 +1538,10 @@ export default function App() {
       setActiveTab(obtenerPrimeraTabPermitida());
       return;
     }
+    if (tab === 'bloqueos-temporada' && !esAdminSistema) {
+      setActiveTab(obtenerPrimeraTabPermitida());
+      return;
+    }
     setActiveTab(tab);
   };
 
@@ -1499,6 +1628,7 @@ export default function App() {
                 <SolicitudForm
                   maestro={maestro}
                   solicitudes={solicitudes}
+                  bloqueosTemporada={bloqueosTemporada}
                   onGuardarSolicitud={handleGuardarSolicitud}
                   isDriveConnected={esAdminSistema && !!driveConfig.webhookUrl}
                   spreadsheetLink={esAdminSistema ? spreadsheetLink || driveConfig.spreadsheetUrl : null}
@@ -1627,6 +1757,16 @@ export default function App() {
                   needsAppsScriptUpdate={correosNeedsAppsScriptUpdate}
                   onGuardarCorreos={handleGuardarCorreosAutorizados}
                   onRestaurarDefecto={handleRestaurarCorreosDefecto}
+                />
+              )}
+
+              {esAdminSistema && activeTab === 'bloqueos-temporada' && (
+                <BloqueosTemporadaPanel
+                  bloqueos={bloqueosTemporada}
+                  sheetsSupported={bloqueosSheetsSupported}
+                  needsAppsScriptUpdate={bloqueosNeedsAppsScriptUpdate}
+                  onGuardarBloqueos={handleGuardarBloqueosTemporada}
+                  onRecargar={handleRecargarBloqueosTemporada}
                 />
               )}
             </>

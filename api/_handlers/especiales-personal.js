@@ -16,7 +16,9 @@ import {
 
 const CORREO_NOTIFICADO_FIJO_EP = 'angela.garcia@mg-consultores.com';
 const ESTADO_INICIAL_EP = 'Pendiente Aprobación';
-const ESTADOS_PERMITIDOS_EP = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
+const ESTADOS_PERMITIDOS_EP = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado', 'Cancelado'];
+const ENTREGADO_INICIAL_EP = 'En Espera';
+const ENTREGADOS_PERMITIDOS_EP = ['En Espera', 'Entregado', 'Cancelado'];
 
 const MAX_SOLICITUDES_POR_ANO_EP = 2;
 const MAX_RAMOS_POR_PRODUCTO_EP = 10;
@@ -47,6 +49,18 @@ function esEstadoPendienteAprobacion(estado) {
 
 function esEstadoNoAprobado(estado) {
   return normalizarTextoComp(estado) === 'NO APROBADO';
+}
+
+function esEstadoCancelado(estado) {
+  const c = normalizarTextoComp(estado);
+  return c === 'CANCELADO' || c === 'CANCELADA';
+}
+
+function normalizarEntregadoEP(raw) {
+  const comp = normalizarTextoComp(raw);
+  if (comp === 'SI' || comp === 'ENTREGADO' || comp === 'ENTREGADA') return 'Entregado';
+  if (comp === 'CANCELADO' || comp === 'CANCELADA') return 'Cancelado';
+  return ENTREGADO_INICIAL_EP;
 }
 
 function obtenerAnoSolicitudEP(s) {
@@ -114,6 +128,7 @@ function normalizarEspecialPersonal(s) {
     fotoCarta: String(s?.fotoCarta || '').trim(),
     notificado: notificadoVal || CORREO_NOTIFICADO_FIJO_EP,
     estado: estadoVal,
+    entregado: normalizarEntregadoEP(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -328,11 +343,23 @@ export default async function handler(req, res) {
         }
 
         const idTarget = String(body?.id || '').trim();
-        const nuevoEstado = String(body?.estado || '').trim();
-        if (!idTarget || !ESTADOS_PERMITIDOS_EP.includes(nuevoEstado)) {
+        const nuevoEstado = String(body?.estado ?? '').trim();
+        const hasEstado = nuevoEstado !== '';
+        if (hasEstado && !ESTADOS_PERMITIDOS_EP.includes(nuevoEstado)) {
           return res.status(400).json({
             success: false,
-            error: 'Debe indicar un Id válido y un estado permitido (Pendiente Aprobación, Aprobado o No Aprobado).',
+            error:
+              'Estado no permitido. Use Pendiente Aprobación, Aprobado, No Aprobado o Cancelado.',
+          });
+        }
+
+        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        const hasEntregado = nuevoEntregado !== '';
+        if (hasEntregado && !ENTREGADOS_PERMITIDOS_EP.includes(nuevoEntregado)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Valor de Entregado no permitido. Use En Espera, Entregado o Cancelado.',
           });
         }
 
@@ -348,7 +375,15 @@ export default async function handler(req, res) {
           });
         }
 
+        if (!idTarget || (!hasEstado && !hasEntregado && !hasCantidadAprobada)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Debe indicar un Id válido y al menos un campo a actualizar.',
+          });
+        }
+
         const deberiaNotificar =
+          hasEstado &&
           (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado') &&
           body?.notificarCorreo !== false;
 
@@ -380,7 +415,8 @@ export default async function handler(req, res) {
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_especial_personal',
                 id: idTarget,
-                estado: nuevoEstado,
+                ...(hasEstado ? { estado: nuevoEstado } : {}),
+                ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
                 ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
                 notificarCorreo: deberiaNotificar,
@@ -396,6 +432,9 @@ export default async function handler(req, res) {
                 emailNotification = updRes.emailResult;
               }
               if (hasCantidadAprobada && sheetData?.supportsCantidadAprobadaEstado !== true) {
+                pendingAppsScriptUpdate = true;
+              }
+              if (hasEntregado && sheetData?.supportsEntregadoConsolidado !== true) {
                 pendingAppsScriptUpdate = true;
               }
             } else {
@@ -414,7 +453,8 @@ export default async function handler(req, res) {
             encontradoLocal = true;
             itemActualizado = normalizarEspecialPersonal({
               ...r,
-              estado: nuevoEstado,
+              ...(hasEstado ? { estado: nuevoEstado } : {}),
+              ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
               ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
             });
             return itemActualizado;
@@ -470,7 +510,8 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           id: idTarget,
-          estado: nuevoEstado,
+          estado: hasEstado ? nuevoEstado : itemActualizado?.estado,
+          entregado: hasEntregado ? nuevoEntregado : itemActualizado?.entregado,
           ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
           solicitudes: actualizadas,
           pendingAppsScriptUpdate,
@@ -757,7 +798,7 @@ export default async function handler(req, res) {
       const anoObjetivo = obtenerAnoSolicitudEP(primerSolicitante);
       const ocasionesAno = new Set();
       for (const r of existentes) {
-        if (esEstadoNoAprobado(r?.estado)) continue;
+        if (esEstadoNoAprobado(r?.estado) || esEstadoCancelado(r?.estado)) continue;
         if (obtenerAnoSolicitudEP(r) !== anoObjetivo) continue;
         const esMismoUsuario =
           esSolicitudDelUsuario(r, primerSolicitante?.usuario, primerSolicitante?.cedula) ||
@@ -895,6 +936,7 @@ export default async function handler(req, res) {
           fotoCarta: fotoCartaFinal,
           notificado: notificadoFinal,
           estado: estadoFinal,
+          entregado: ENTREGADO_INICIAL_EP,
         };
 
         let syncedToDrive = false;

@@ -23,6 +23,7 @@ import {
   SolicitudComunidad,
   TrabajadorMaestro,
   PermisosFormulariosMap,
+  EstadoEntregaSolicitud,
   EstadoSolicitudGeneral,
 } from '../types';
 import {
@@ -33,7 +34,10 @@ import {
 } from '../services/apiClient';
 import { formatShortDate, getISOWeekNumber } from '../utils/dateUtils';
 import { puedeEditarEstadoConsolidado } from '../utils/roles';
-import { ESTADOS_SOLICITUD_GENERAL } from '../utils/correosAutorizados';
+import {
+  ESTADOS_ENTREGA_SOLICITUD,
+  ESTADOS_SOLICITUD_GENERAL,
+} from '../utils/correosAutorizados';
 
 export type ModuloConsolidadoKey =
   | 'especiales-personal'
@@ -85,6 +89,7 @@ interface ConsolidadoItem {
   motivo: string;
   observacion: string;
   estado: EstadoSolicitudGeneral;
+  entregado: EstadoEntregaSolicitud;
   notificado: string;
   correoConfirmacion: string;
   fotoCarta: string;
@@ -93,6 +98,8 @@ interface ConsolidadoItem {
   rawIntExt?: SolicitudIntExt;
   rawSolicitudComunidad?: SolicitudComunidad;
 }
+
+type TabVistaConsolidado = 'activas' | 'entregadas' | 'canceladas' | 'todas';
 
 function soportaAprobacionYCorreo(moduloKey: ModuloConsolidadoKey): boolean {
   return (
@@ -113,9 +120,10 @@ interface ConsolidadoModuleProps {
   onActualizarEstado?: (
     moduloKey: ModuloConsolidadoKey,
     id: string,
-    estado: EstadoSolicitudGeneral,
+    estado?: EstadoSolicitudGeneral,
     cantidadAprobada?: number,
-    notificarCorreo?: boolean
+    notificarCorreo?: boolean,
+    entregado?: EstadoEntregaSolicitud
   ) => Promise<{
     success: boolean;
     error?: string;
@@ -186,16 +194,26 @@ function normalizarEstadoConsolidado(rawEstado?: string): EstadoSolicitudGeneral
   const norm = normalizarTextoCompEstado(rawEstado);
   if (norm === 'APROBADO' || norm === 'APROBADA') return 'Aprobado';
   if (norm === 'NO APROBADO' || norm === 'NO APROBADA') return 'No Aprobado';
+  if (norm === 'CANCELADO' || norm === 'CANCELADA') return 'Cancelado';
   return 'Pendiente Aprobación';
+}
+
+function normalizarEntregadoConsolidado(rawEntregado?: string): EstadoEntregaSolicitud {
+  const norm = normalizarTextoCompEstado(rawEntregado);
+  if (norm === 'SI' || norm === 'ENTREGADO' || norm === 'ENTREGADA') return 'Entregado';
+  if (norm === 'CANCELADO' || norm === 'CANCELADA') return 'Cancelado';
+  return 'En Espera';
 }
 
 function obtenerNotificadoConsolidado(rawEstado?: string, rawNotificado?: string): string {
   const notif = String(rawNotificado || '').trim();
   const est = String(rawEstado || '').trim();
+  const notifNorm = normalizarTextoCompEstado(notif);
   const notifEsEstado =
-    normalizarTextoCompEstado(notif) === 'APROBADO' ||
-    normalizarTextoCompEstado(notif) === 'NO APROBADO' ||
-    normalizarTextoCompEstado(notif) === 'PENDIENTE APROBACION';
+    notifNorm === 'APROBADO' ||
+    notifNorm === 'NO APROBADO' ||
+    notifNorm === 'CANCELADO' ||
+    notifNorm === 'PENDIENTE APROBACION';
   if (notif && !notifEsEstado) return notif;
   if (est && est.includes('@')) return est;
   return 'Registrada';
@@ -209,15 +227,58 @@ function esEstadoNoAprobado(estado?: string): boolean {
   return normalizarTextoCompEstado(estado) === 'NO APROBADO';
 }
 
+function esEstadoCancelado(estado?: string): boolean {
+  const norm = normalizarTextoCompEstado(estado);
+  return norm === 'CANCELADO' || norm === 'CANCELADA';
+}
+
+function esRegistroCanceladoConsolidado(r: ConsolidadoItem): boolean {
+  return r.estado === 'Cancelado' || r.entregado === 'Cancelado';
+}
+
+function esRegistroEntregadoConsolidado(r: ConsolidadoItem): boolean {
+  return !esRegistroCanceladoConsolidado(r) && r.entregado === 'Entregado';
+}
+
+function esRegistroActivoConsolidado(r: ConsolidadoItem): boolean {
+  return !esRegistroCanceladoConsolidado(r) && !esRegistroEntregadoConsolidado(r);
+}
+
+function claseSelectEstado(estado: string): string {
+  if (esEstadoPendienteAprobacion(estado)) {
+    return 'bg-amber-50 border-amber-300 text-amber-800';
+  }
+  if (esEstadoNoAprobado(estado)) {
+    return 'bg-rose-50 border-rose-300 text-rose-800';
+  }
+  if (esEstadoCancelado(estado)) {
+    return 'bg-slate-100 border-slate-300 text-slate-700';
+  }
+  return 'bg-emerald-50 border-emerald-300 text-emerald-800';
+}
+
+function claseSelectEntregado(entregado: EstadoEntregaSolicitud): string {
+  if (entregado === 'Entregado') {
+    return 'bg-emerald-50 border-emerald-300 text-emerald-800';
+  }
+  if (entregado === 'Cancelado') {
+    return 'bg-slate-100 border-slate-300 text-slate-700';
+  }
+  return 'bg-amber-50 border-amber-300 text-amber-800';
+}
+
 function colorEstadoTexto(estado: string): string {
   const lower = String(estado || '').toLowerCase();
-  if (lower.includes('no aprob') || lower.includes('rechaz') || lower.includes('cancel')) {
+  if (lower.includes('no aprob') || lower.includes('rechaz')) {
     return 'text-[#DC2626]';
   }
-  if (lower.includes('pendiente')) {
+  if (lower.includes('cancel')) {
+    return 'text-slate-600';
+  }
+  if (lower.includes('pendiente') || lower.includes('espera')) {
     return 'text-[#D97706]';
   }
-  if (lower.includes('aprob') || lower.includes('entreg') || lower.includes('@')) {
+  if (lower.includes('aprob') || lower.includes('entreg') || lower === 'si' || lower.includes('@')) {
     return 'text-[#16A34A]';
   }
   return 'text-slate-700';
@@ -225,13 +286,16 @@ function colorEstadoTexto(estado: string): string {
 
 function colorDotEstado(estado: string): string {
   const lower = String(estado || '').toLowerCase();
-  if (lower.includes('no aprob') || lower.includes('rechaz') || lower.includes('cancel')) {
+  if (lower.includes('no aprob') || lower.includes('rechaz')) {
     return 'bg-[#DC2626]';
   }
-  if (lower.includes('pendiente')) {
+  if (lower.includes('cancel')) {
+    return 'bg-slate-500';
+  }
+  if (lower.includes('pendiente') || lower.includes('espera')) {
     return 'bg-[#D97706]';
   }
-  if (lower.includes('aprob') || lower.includes('entreg') || lower.includes('@')) {
+  if (lower.includes('aprob') || lower.includes('entreg') || lower === 'si' || lower.includes('@')) {
     return 'bg-[#16A34A]';
   }
   return 'bg-slate-400';
@@ -255,6 +319,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
   const [filtroSemana, setFiltroSemana] = useState<string>('todas');
   const [productosSeleccionados, setProductosSeleccionados] = useState<string[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>('todos');
+  const [tabVista, setTabVista] = useState<TabVistaConsolidado>('activas');
   const [busqueda, setBusqueda] = useState('');
   const [dropdownProductoAbierto, setDropdownProductoAbierto] = useState(false);
   const [actualizando, setActualizando] = useState(false);
@@ -318,6 +383,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
+        entregado: normalizarEntregadoConsolidado(r.entregado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
@@ -351,6 +417,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
+        entregado: normalizarEntregadoConsolidado(r.entregado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: '',
@@ -392,6 +459,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         motivo: r.motivo || 'Visitante',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
+        entregado: normalizarEntregadoConsolidado(r.entregado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: '',
         fotoCarta: '',
@@ -425,6 +493,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
+        entregado: normalizarEntregadoConsolidado(r.entregado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
@@ -542,8 +611,35 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     });
   }, [registrosPorSemana, productosSeleccionados, filtroEstado, busqueda]);
 
-  // Registros finales mostrados (Todos)
-  const registrosFiltrados = registrosSemanaProductoBusqueda;
+  // Conteos por pestaña (sobre los filtros actuales de Semana + Producto + Estado + Búsqueda)
+  const conteosTabs = useMemo(() => {
+    let activas = 0;
+    let entregadas = 0;
+    let canceladas = 0;
+    for (const r of registrosSemanaProductoBusqueda) {
+      if (esRegistroCanceladoConsolidado(r)) canceladas += 1;
+      else if (esRegistroEntregadoConsolidado(r)) entregadas += 1;
+      else activas += 1;
+    }
+    return {
+      activas,
+      entregadas,
+      canceladas,
+      todas: registrosSemanaProductoBusqueda.length,
+    };
+  }, [registrosSemanaProductoBusqueda]);
+
+  // Registros finales mostrados según la pestaña activa
+  const registrosFiltrados = useMemo(() => {
+    if (tabVista === 'todas') return registrosSemanaProductoBusqueda;
+    if (tabVista === 'entregadas') {
+      return registrosSemanaProductoBusqueda.filter(esRegistroEntregadoConsolidado);
+    }
+    if (tabVista === 'canceladas') {
+      return registrosSemanaProductoBusqueda.filter(esRegistroCanceladoConsolidado);
+    }
+    return registrosSemanaProductoBusqueda.filter(esRegistroActivoConsolidado);
+  }, [registrosSemanaProductoBusqueda, tabVista]);
 
   // Métricas consolidadas de la vista filtrada actual
   const resumenGeneral = useMemo(() => {
@@ -597,7 +693,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     };
   }, [registrosFiltrados]);
 
-  // Resumen por cada uno de los 4 formularios (usando Semana + Producto + Búsqueda)
+  // Resumen por cada uno de los 4 formularios (usando la pestaña y filtros actuales)
   const resumenPorModulo = useMemo(() => {
     const mapa: Record<ModuloConsolidadoKey, { solicitudes: number; unidades: number }> = {
       'especiales-personal': { solicitudes: 0, unidades: 0 },
@@ -605,12 +701,12 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       'obsequio-visitantes': { solicitudes: 0, unidades: 0 },
       'solicitud-comunidad': { solicitudes: 0, unidades: 0 },
     };
-    for (const r of registrosSemanaProductoBusqueda) {
+    for (const r of registrosFiltrados) {
       mapa[r.moduloKey].solicitudes += 1;
       mapa[r.moduloKey].unidades += r.cantidad;
     }
     return mapa;
-  }, [registrosSemanaProductoBusqueda]);
+  }, [registrosFiltrados]);
 
   const toggleProductoFiltro = (producto: string) => {
     setProductosSeleccionados((prev) =>
@@ -729,6 +825,14 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
               res.emailNotification.error || 'verifique el Correo de confirmación.'
             }`,
           });
+        } else if (nuevoEstado === 'Cancelado') {
+          setFeedbackEstado({
+            type: 'success',
+            text:
+              tabVista === 'activas'
+                ? `Solicitud ${item.id} (${item.moduloLabel}) marcada como "Cancelado" y movida a la pestaña Canceladas.`
+                : `Estado de ${item.id} (${item.moduloLabel}) actualizado a "Cancelado" en Google Sheets.`,
+          });
         } else {
           setFeedbackEstado({
             type: 'success',
@@ -739,6 +843,57 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         setFeedbackEstado({
           type: 'error',
           text: res.error || `No se pudo actualizar el estado de ${item.id}.`,
+        });
+      }
+    } finally {
+      setActualizandoEstadoUid(null);
+    }
+  };
+
+  const handleCambiarEntregado = async (
+    item: ConsolidadoItem,
+    nuevoEntregado: EstadoEntregaSolicitud
+  ) => {
+    if (!onActualizarEstado) return;
+    if (nuevoEntregado === item.entregado) return;
+
+    setActualizandoEstadoUid(item.uid);
+    setFeedbackEstado(null);
+    try {
+      const res = await onActualizarEstado(
+        item.moduloKey,
+        item.id,
+        undefined,
+        undefined,
+        false,
+        nuevoEntregado
+      );
+      if (res.success) {
+        if (res.pendingAppsScriptUpdate) {
+          setFeedbackEstado({
+            type: 'warning',
+            text: `Campo Entregado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEntregado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para sincronizar la columna Entregado con Google Sheets.`,
+          });
+        } else if (nuevoEntregado === 'Entregado' && tabVista === 'activas') {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Entrega registrada para ${item.id} (${item.moduloLabel}). La solicitud ya no se muestra en Activas y puede consultarse en la pestaña Entregadas.`,
+          });
+        } else if (nuevoEntregado === 'Cancelado' && tabVista === 'activas') {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Entregado de ${item.id} (${item.moduloLabel}) actualizado a "Cancelado" y movido a la pestaña Canceladas.`,
+          });
+        } else {
+          setFeedbackEstado({
+            type: 'success',
+            text: `Campo Entregado de ${item.id} (${item.moduloLabel}) actualizado a "${nuevoEntregado}" en Google Sheets.`,
+          });
+        }
+      } else {
+        setFeedbackEstado({
+          type: 'error',
+          text: res.error || `No se pudo actualizar el campo Entregado de ${item.id}.`,
         });
       }
     } finally {
@@ -911,6 +1066,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           ? r.cantidadAprobada
           : '',
       Estado: r.estado,
+      Entregado: r.entregado,
       Notificado: r.notificado,
       'Correo de confirmación': r.correoConfirmacion || '',
       Observación: r.observacion || '—',
@@ -925,8 +1081,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     }));
     rowsFormularios.push({
       Formulario: 'TOTAL GENERAL',
-      Solicitudes: registrosSemanaProductoBusqueda.length,
-      'Ramos / Unidades': registrosSemanaProductoBusqueda.reduce((acc, r) => acc + r.cantidad, 0),
+      Solicitudes: registrosFiltrados.length,
+      'Ramos / Unidades': registrosFiltrados.reduce((acc, r) => acc + r.cantidad, 0),
     });
     const wsFormularios = XLSX.utils.json_to_sheet(rowsFormularios);
     XLSX.utils.book_append_sheet(wb, wsFormularios, 'Por Formulario');
@@ -1234,19 +1390,38 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           </div>
         </div>
 
-        {/* Vista unificada Todos */}
+        {/* Pestañas de control de entrega / archivo */}
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Vista consolidada">
-            <span
-              role="tab"
-              aria-selected={true}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0a2958] text-white whitespace-nowrap inline-flex items-center"
-            >
-              Todos{' '}
-              <span className="font-mono tabular-nums ml-1 opacity-85">
-                ({registrosSemanaProductoBusqueda.length})
-              </span>
-            </span>
+            {(
+              [
+                { key: 'activas', label: 'Activas', count: conteosTabs.activas },
+                { key: 'entregadas', label: 'Entregadas', count: conteosTabs.entregadas },
+                { key: 'canceladas', label: 'Canceladas', count: conteosTabs.canceladas },
+                { key: 'todas', label: 'Todas', count: conteosTabs.todas },
+              ] as Array<{ key: TabVistaConsolidado; label: string; count: number }>
+            ).map((tab) => {
+              const selected = tabVista === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setTabVista(tab.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap inline-flex items-center transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[#0a2958] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {tab.label}{' '}
+                  <span className="font-mono tabular-nums ml-1 opacity-85">
+                    ({tab.count})
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {hayFiltrosActivos && (
@@ -1339,6 +1514,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Entrega</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant. Aprobada</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Estado</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Entregado</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Notificado</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Correo de confirmación</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Detalle</th>
@@ -1462,13 +1638,9 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                                 e.target.value as EstadoSolicitudGeneral
                               )
                             }
-                            className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
-                              esEstadoPendienteAprobacion(item.estado)
-                                ? 'bg-amber-50 border-amber-300 text-amber-800'
-                                : esEstadoNoAprobado(item.estado)
-                                ? 'bg-rose-50 border-rose-300 text-rose-800'
-                                : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            }`}
+                            className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEstado(
+                              item.estado
+                            )}`}
                           >
                             {ESTADOS_SOLICITUD_GENERAL.map((est) => (
                               <option key={est} value={est}>
@@ -1512,6 +1684,44 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                             )}`}
                           />
                           <span>{item.estado}</span>
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                      {puedeEditarEstado && onActualizarEstado ? (
+                        <select
+                          aria-label={`Estado de entrega de ${item.id}`}
+                          value={item.entregado}
+                          disabled={actualizandoEstadoUid === item.uid}
+                          onChange={(e) =>
+                            handleCambiarEntregado(
+                              item,
+                              e.target.value as EstadoEntregaSolicitud
+                            )
+                          }
+                          className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEntregado(
+                            item.entregado
+                          )}`}
+                        >
+                          {ESTADOS_ENTREGA_SOLICITUD.map((ent) => (
+                            <option key={ent} value={ent}>
+                              {ent}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div
+                          className={`flex items-center gap-1.5 font-semibold ${colorEstadoTexto(
+                            item.entregado
+                          )}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorDotEstado(
+                              item.entregado
+                            )}`}
+                          />
+                          <span>{item.entregado}</span>
                         </div>
                       )}
                     </td>
@@ -1708,13 +1918,9 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                             e.target.value as EstadoSolicitudGeneral
                           )
                         }
-                        className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${
-                          esEstadoPendienteAprobacion(detalleSeleccionado.estado)
-                            ? 'bg-amber-50 border-amber-300 text-amber-800'
-                            : esEstadoNoAprobado(detalleSeleccionado.estado)
-                            ? 'bg-rose-50 border-rose-300 text-rose-800'
-                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                        }`}
+                        className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEstado(
+                          detalleSeleccionado.estado
+                        )}`}
                       >
                         {ESTADOS_SOLICITUD_GENERAL.map((est) => (
                           <option key={est} value={est}>
@@ -1751,6 +1957,35 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   )}
                 </div>
                 <div>
+                  <span className="text-slate-500 block mb-1">Entregado</span>
+                  {puedeEditarEstado && onActualizarEstado ? (
+                    <select
+                      aria-label={`Cambiar entregado de ${detalleSeleccionado.id}`}
+                      value={detalleSeleccionado.entregado}
+                      disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                      onChange={(e) =>
+                        handleCambiarEntregado(
+                          detalleSeleccionado,
+                          e.target.value as EstadoEntregaSolicitud
+                        )
+                      }
+                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEntregado(
+                        detalleSeleccionado.entregado
+                      )}`}
+                    >
+                      {ESTADOS_ENTREGA_SOLICITUD.map((ent) => (
+                        <option key={ent} value={ent}>
+                          {ent}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className={`font-bold ${colorEstadoTexto(detalleSeleccionado.entregado)}`}>
+                      {detalleSeleccionado.entregado}
+                    </span>
+                  )}
+                </div>
+                <div className="sm:col-span-2">
                   <span className="text-slate-500 block mb-1">Notificado</span>
                   <span className="font-semibold text-emerald-700 break-all">
                     {detalleSeleccionado.notificado}

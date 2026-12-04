@@ -15,7 +15,9 @@ import {
 } from './correos-autorizados.js';
 
 const ESTADO_INICIAL_SC = 'Pendiente Aprobación';
-const ESTADOS_PERMITIDOS_SC = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado'];
+const ESTADOS_PERMITIDOS_SC = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado', 'Cancelado'];
+const ENTREGADO_INICIAL_SC = 'En Espera';
+const ENTREGADOS_PERMITIDOS_SC = ['En Espera', 'Entregado', 'Cancelado'];
 
 function normalizarEstadoGeneralSC(estadoRaw) {
   const comp = String(estadoRaw || '')
@@ -26,8 +28,21 @@ function normalizarEstadoGeneralSC(estadoRaw) {
     .trim();
   if (comp === 'APROBADO' || comp === 'APROBADA') return 'Aprobado';
   if (comp === 'NO APROBADO' || comp === 'NO APROBADA') return 'No Aprobado';
+  if (comp === 'CANCELADO' || comp === 'CANCELADA') return 'Cancelado';
   if (comp === 'PENDIENTE APROBACION') return 'Pendiente Aprobación';
   return null;
+}
+
+function normalizarEntregadoSC(raw) {
+  const comp = String(raw || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (comp === 'SI' || comp === 'ENTREGADO' || comp === 'ENTREGADA') return 'Entregado';
+  if (comp === 'CANCELADO' || comp === 'CANCELADA') return 'Cancelado';
+  return ENTREGADO_INICIAL_SC;
 }
 
 function inferirSedePorProducto(producto) {
@@ -80,6 +95,7 @@ function normalizarSolicitudComunidad(s) {
     fotoCarta: String(s?.fotoCarta || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
+    entregado: normalizarEntregadoSC(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -195,12 +211,23 @@ export default async function handler(req, res) {
         }
 
         const idTarget = String(body?.id || '').trim();
-        const nuevoEstado = String(body?.estado || '').trim();
-        if (!idTarget || !ESTADOS_PERMITIDOS_SC.includes(nuevoEstado)) {
+        const nuevoEstado = String(body?.estado ?? '').trim();
+        const hasEstado = nuevoEstado !== '';
+        if (hasEstado && !ESTADOS_PERMITIDOS_SC.includes(nuevoEstado)) {
           return res.status(400).json({
             success: false,
             error:
-              'Debe indicar un Id válido y un estado permitido (Pendiente Aprobación, Aprobado o No Aprobado).',
+              'Estado no permitido. Use Pendiente Aprobación, Aprobado, No Aprobado o Cancelado.',
+          });
+        }
+
+        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        const hasEntregado = nuevoEntregado !== '';
+        if (hasEntregado && !ENTREGADOS_PERMITIDOS_SC.includes(nuevoEntregado)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              'Valor de Entregado no permitido. Use En Espera, Entregado o Cancelado.',
           });
         }
 
@@ -216,7 +243,15 @@ export default async function handler(req, res) {
           });
         }
 
+        if (!idTarget || (!hasEstado && !hasEntregado && !hasCantidadAprobada)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Debe indicar un Id válido y al menos un campo a actualizar.',
+          });
+        }
+
         const deberiaNotificar =
+          hasEstado &&
           (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado') &&
           body?.notificarCorreo !== false;
 
@@ -247,7 +282,8 @@ export default async function handler(req, res) {
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_estado_solicitud_comunidad',
                 id: idTarget,
-                estado: nuevoEstado,
+                ...(hasEstado ? { estado: nuevoEstado } : {}),
+                ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
                 ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
                 actualizadoPor: String(body?.usuarioNombre || body?.usuarioCodigo || '').trim(),
                 notificarCorreo: deberiaNotificar,
@@ -268,6 +304,9 @@ export default async function handler(req, res) {
               ) {
                 pendingAppsScriptUpdate = true;
               }
+              if (hasEntregado && sheetData?.supportsEntregadoConsolidado !== true) {
+                pendingAppsScriptUpdate = true;
+              }
             } else {
               pendingAppsScriptUpdate = true;
             }
@@ -284,7 +323,8 @@ export default async function handler(req, res) {
             encontradoLocal = true;
             itemActualizado = normalizarSolicitudComunidad({
               ...r,
-              estado: nuevoEstado,
+              ...(hasEstado ? { estado: nuevoEstado } : {}),
+              ...(hasEntregado ? { entregado: nuevoEntregado } : {}),
               ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
             });
             return itemActualizado;
@@ -310,7 +350,8 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           id: idTarget,
-          estado: nuevoEstado,
+          estado: hasEstado ? nuevoEstado : itemActualizado?.estado,
+          entregado: hasEntregado ? nuevoEntregado : itemActualizado?.entregado,
           ...(cantidadAprobadaParsed !== undefined ? { cantidadAprobada: cantidadAprobadaParsed } : {}),
           solicitudes: actualizadas,
           pendingAppsScriptUpdate,
@@ -718,6 +759,7 @@ export default async function handler(req, res) {
           fotoCarta: fotoCartaFinal,
           notificado: notificadoFinal,
           estado: estadoFinal,
+          entregado: ENTREGADO_INICIAL_SC,
         };
 
         let syncedToDrive = false;

@@ -57,6 +57,7 @@ export interface SolicitudIntExt {
   cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
+  entregado?: EstadoEntregaSolicitud | string;
   syncedToDrive?: boolean;
   creadoEn?: number;
 }
@@ -80,6 +81,7 @@ export interface EspecialPersonal {
   cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
+  entregado?: EstadoEntregaSolicitud | string;
   syncedToDrive?: boolean;
   creadoEn?: number;
 }
@@ -102,6 +104,7 @@ export interface SolicitudComunidad {
   cantidadAprobada?: number;
   notificado?: string;
   estado?: string;
+  entregado?: EstadoEntregaSolicitud | string;
   syncedToDrive?: boolean;
   creadoEn?: number;
 }
@@ -124,6 +127,7 @@ export interface ObsequioVisitante {
   observacion: string;
   notificado?: string;
   estado?: string;
+  entregado?: EstadoEntregaSolicitud | string;
   syncedToDrive?: boolean;
   creadoEn?: number;
 }
@@ -174,7 +178,13 @@ export interface PermisoFormulario {
 
 export type PermisosFormulariosMap = Record<FormularioPermisoKey, PermisoFormulario>;
 
-export type EstadoSolicitudGeneral = 'Pendiente Aprobación' | 'Aprobado' | 'No Aprobado';
+export type EstadoSolicitudGeneral =
+  | 'Pendiente Aprobación'
+  | 'Aprobado'
+  | 'No Aprobado'
+  | 'Cancelado';
+
+export type EstadoEntregaSolicitud = 'En Espera' | 'Entregado' | 'Cancelado';
 
 export type CorreoAutorizadoFormKey =
   | 'especiales-personal'
@@ -196,3 +206,13 @@ export interface CorreoAutorizadoConfig {
 
 export type CorreosAutorizadosMap = Record<CorreoAutorizadoFormKey, CorreoAutorizadoConfig>;
 
+export interface BloqueoTemporadaProducto {
+  id: string;
+  producto: FlowerType; // 'Rosa' | 'Clavel' | 'Alstroemeria' | 'Gypso'
+  fechaInicio: string; // YYYY-MM-DD
+  fechaFin: string; // YYYY-MM-DD
+  motivo: string;
+  activo: boolean;
+  actualizadoPor?: string;
+  actualizadoEn?: string;
+}

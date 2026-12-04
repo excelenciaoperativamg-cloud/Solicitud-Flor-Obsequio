@@ -1,10 +1,16 @@
 import {
   getSolicitudesStorage,
   saveSolicitudesStorage,
+  getBloqueosTemporadaStorage,
+  saveBloqueosTemporadaStorage,
   getDriveConfigStorage,
   callAppsScript,
   verificarAutorizacionEditorReclamoRamo,
 } from '../_lib/storage.js';
+import {
+  normalizarListaBloqueosTemporada,
+  evaluarBloqueoTemporadaServer,
+} from './bloqueos-temporada.js';
 
 function soloSemana(valor) {
   const m = String(valor || '').match(/(\d+)/);
@@ -232,13 +238,18 @@ export default async function handler(req, res) {
       const categoriaNueva = categoriaCuotaProducto(prodLimpio, tipoProd);
       const fechaEntregaNueva = String(nueva.fechaEntrega || '').trim();
 
-      // Verificar disponibilidad real global por producto entre las 3 sedes y regla mensual de Reclamo Ramo
+      // Verificar disponibilidad real global por producto entre las 3 sedes, bloqueos de temporada y regla mensual de Reclamo Ramo
       let existentes = getSolicitudesStorage();
+      let bloqueosTemporada = getBloqueosTemporadaStorage();
       try {
         const sheetData = await callAppsScript(driveCfg.webhookUrl);
         if (Array.isArray(sheetData.solicitudes)) {
           existentes = sheetData.solicitudes.map(normalizarSolicitudDesdeSheet);
           saveSolicitudesStorage(existentes);
+        }
+        if (sheetData?.supportsBloqueosTemporada === true && Array.isArray(sheetData.bloqueosTemporada)) {
+          bloqueosTemporada = normalizarListaBloqueosTemporada(sheetData.bloqueosTemporada);
+          saveBloqueosTemporadaStorage(bloqueosTemporada);
         }
       } catch (e) {
         console.warn('[solicitudes] validación usando caché local:', e?.message || e);
@@ -269,6 +280,18 @@ export default async function handler(req, res) {
       }
 
       if (fechaEntregaNueva) {
+        const bloqueoTemp = evaluarBloqueoTemporadaServer(
+          bloqueosTemporada,
+          prodLimpio || nueva.florPrincipal || categoriaNueva,
+          fechaEntregaNueva
+        );
+        if (bloqueoTemp.bloqueado) {
+          return res.status(400).json({
+            success: false,
+            error: bloqueoTemp.mensaje,
+          });
+        }
+
         const enSemana = existentes.filter(
           (s) =>
             String(s.fechaEntrega || '').trim() === fechaEntregaNueva &&
@@ -290,7 +313,7 @@ export default async function handler(req, res) {
         if (todosAgotados) {
           return res.status(400).json({
             success: false,
-            error: 'Se han agotado las disponibilidades para todos los productos en esta semana.',
+            error: 'Se han agotado las disponibilidades para todos los productos.',
           });
         }
 
@@ -305,7 +328,7 @@ export default async function handler(req, res) {
           };
           return res.status(400).json({
             success: false,
-            error: `Producto sin existencia / agotado: ${nombresCat[categoriaNueva]} alcanzó el límite semanal de ${maxCat} unidades entre las tres sedes (${usados[categoriaNueva]}/${maxCat}).`,
+            error: `Producto sin existencia / agotado: ${nombresCat[categoriaNueva]} alcanzó el límite disponible de ${maxCat} unidades entre las tres sedes (${usados[categoriaNueva]}/${maxCat}).`,
           });
         }
       }

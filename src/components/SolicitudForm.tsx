@@ -20,6 +20,7 @@ import {
   ProductType,
   SolicitudFlor,
   TrabajadorMaestro,
+  BloqueoTemporadaProducto,
 } from '../types';
 import { CUPOS_POR_PRODUCTO } from '../data/initialData';
 import {
@@ -29,7 +30,8 @@ import {
   verificarRegla15Dias,
   verificarReglaNoReclamoMes,
   MENSAJE_POLITICA_NO_RECLAMO_MES,
-  getWeekLabel,
+  evaluarBloqueoTemporadaProducto,
+  EvaluacionBloqueoTemporada,
   getISOWeekNumber,
   getVentanaSolicitud,
 } from '../utils/dateUtils';
@@ -38,6 +40,7 @@ import { tieneFormularioTodosLosDias } from '../utils/roles';
 interface SolicitudFormProps {
   maestro: TrabajadorMaestro[];
   solicitudes: SolicitudFlor[];
+  bloqueosTemporada?: BloqueoTemporadaProducto[];
   onGuardarSolicitud: (nueva: SolicitudFlor) => Promise<{ success: boolean; error?: string; solicitud?: SolicitudFlor }>;
   isDriveConnected: boolean;
   spreadsheetLink: string | null;
@@ -49,6 +52,7 @@ interface SolicitudFormProps {
 export const SolicitudForm: React.FC<SolicitudFormProps> = ({
   maestro,
   solicitudes,
+  bloqueosTemporada = [],
   onGuardarSolicitud,
   isDriveConnected,
   spreadsheetLink,
@@ -76,7 +80,6 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
 
   const hoyStr = useMemo(() => getTodayString(), []);
   const semanaNumero = useMemo(() => String(getISOWeekNumber(fechaEntrega)), [fechaEntrega]);
-  const semanaEntrega = useMemo(() => getWeekLabel(fechaEntrega), [fechaEntrega]);
 
   const proximoId = useMemo(() => {
     const year = new Date().getFullYear();
@@ -212,8 +215,48 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
     else setTipoProducto('ramo');
   }, [florRamo, opcionRosa]);
 
-  // Si la selección actual se agotó, limpiar para que el usuario elija otra opción disponible manualmente
+  const bloqueosTemporadaSemana = useMemo(() => {
+    const mapa = {} as Record<FlowerType, EvaluacionBloqueoTemporada>;
+    for (const f of ['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as FlowerType[]) {
+      mapa[f] = evaluarBloqueoTemporadaProducto(
+        bloqueosTemporada,
+        f,
+        fechaEntrega,
+        semanaNumero
+      );
+    }
+    return mapa;
+  }, [bloqueosTemporada, fechaEntrega, semanaNumero]);
+
+  const productosBloqueadosLista = useMemo(() => {
+    return (['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as FlowerType[])
+      .map((f) => ({
+        flor: f,
+        eval: bloqueosTemporadaSemana[f],
+      }))
+      .filter((x) => x.eval?.bloqueado && x.eval.mensaje);
+  }, [bloqueosTemporadaSemana]);
+
+  const bloqueoProductoSeleccionado = florRamo ? bloqueosTemporadaSemana[florRamo] : undefined;
+
+  const todosNoDisponibles = useMemo(() => {
+    const rosaNoDisp =
+      (cuposSemana.rosaAgotado && cuposSemana.bouquetAgotado) ||
+      bloqueosTemporadaSemana.Rosa.bloqueado;
+    const clavelNoDisp = cuposSemana.clavelAgotado || bloqueosTemporadaSemana.Clavel.bloqueado;
+    const alstroNoDisp =
+      cuposSemana.alstroemeriaAgotado || bloqueosTemporadaSemana.Alstroemeria.bloqueado;
+    const gypsoNoDisp = cuposSemana.gypsoAgotado || bloqueosTemporadaSemana.Gypso.bloqueado;
+    return rosaNoDisp && clavelNoDisp && alstroNoDisp && gypsoNoDisp;
+  }, [cuposSemana, bloqueosTemporadaSemana]);
+
+  // Si la selección actual se agotó o quedó bloqueada por temporada, limpiar selección
   useEffect(() => {
+    if (florRamo && bloqueosTemporadaSemana[florRamo]?.bloqueado) {
+      setFlorRamo(null);
+      setOpcionRosa(null);
+      return;
+    }
     if (florRamo === 'Rosa') {
       if (cuposSemana.rosaAgotado && cuposSemana.bouquetAgotado) {
         setFlorRamo(null);
@@ -233,6 +276,7 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
   }, [
     florRamo,
     opcionRosa,
+    bloqueosTemporadaSemana,
     cuposSemana.rosaAgotado,
     cuposSemana.bouquetAgotado,
     cuposSemana.clavelAgotado,
@@ -267,6 +311,10 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
     if (!fechaEntrega) nuevosErrores.fechaEntrega = 'No hay fecha de entrega configurada';
     if (!productoCompleto) {
       nuevosErrores.producto = 'Debe seleccionar el tipo de flor / producto que desea solicitar.';
+    } else if (florRamo && bloqueosTemporadaSemana[florRamo]?.bloqueado) {
+      nuevosErrores.producto =
+        bloqueosTemporadaSemana[florRamo].mensaje ||
+        `Durante la semana ${semanaNumero}, por motivos de temporada no hay disponibilidad del producto ${florRamo}.`;
     }
     if (validacionNoReclamoMes.bloqueado) {
       nuevosErrores.noReclamoMes = MENSAJE_POLITICA_NO_RECLAMO_MES;
@@ -275,9 +323,11 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
       nuevosErrores.regla15 = `El trabajador ya solicitó flor hace ${validacion15Dias.diasTranscurridos} días. Debe esperar 15 días entre solicitudes (1 ramo cada 15 días).`;
     }
     if (cuposSemana.todosAgotados) {
-      nuevosErrores.cupo = `Se han agotado las disponibilidades para todos los productos en la ${semanaEntrega}.`;
+      nuevosErrores.cupo = `Se han agotado las disponibilidades para todos los productos (entrega el ${formatShortDate(fechaEntrega)}).`;
+    } else if (todosNoDisponibles) {
+      nuevosErrores.cupo = `No hay productos disponibles para solicitar (entrega el ${formatShortDate(fechaEntrega)}).`;
     } else if (cuposSemana.estaAgotado) {
-      nuevosErrores.cupo = `Producto sin existencia / agotado: ${descripcionProducto} alcanzó su límite semanal entre las tres sedes.`;
+      nuevosErrores.cupo = `Producto sin existencia / agotado: ${descripcionProducto} alcanzó su límite disponible entre las tres sedes.`;
     }
     if (!trabajadorEncontrado) {
       nuevosErrores.codigo = 'Debe iniciar sesión ingresando un código de trabajador válido';
@@ -352,7 +402,7 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
           <p className="text-sm text-slate-600 leading-relaxed">{ventana.mensajeCerrado}</p>
           <p className="text-xs text-slate-500 mt-4">
             Hoy es <strong className="capitalize">{ventana.nombreDia}</strong>. Las solicitudes se
-            reciben solo lunes y martes; la entrega es el viernes de esa misma semana.
+            reciben solo lunes y martes; la entrega es el viernes.
           </p>
         </div>
       </div>
@@ -398,7 +448,6 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
                   {copiadoId && <span className="text-[10px] text-[#E60000] font-sans font-bold">¡Copiado!</span>}
                 </div>
               </div>
-              <div className="flex justify-between"><span className="text-slate-500">Semana de Entrega:</span><span className="font-bold text-[#E60000] px-2 py-0.5 rounded-md bg-[#E60000]/10">{solicitudExitosa.semana}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Trabajador:</span><span className="font-bold text-slate-900">{solicitudExitosa.nombre} ({solicitudExitosa.codigo})</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Producto:</span><span className="font-bold text-slate-900">{solicitudExitosa.producto}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Cantidad:</span><span className="font-bold text-slate-900">{solicitudExitosa.cantidad}</span></div>
@@ -435,16 +484,26 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
           </div>
         </div>
 
-        {cuposSemana.todosAgotados && (
+        {(cuposSemana.todosAgotados || todosNoDisponibles) && (
           <div className="mx-6 mt-6 p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-[#E60000] shrink-0 mt-0.5" />
             <div>
               <h4 className="font-extrabold text-[#E60000]">
-                Disponibilidad agotada para todos los productos
+                {cuposSemana.todosAgotados
+                  ? 'Disponibilidad agotada para todos los productos'
+                  : 'No hay productos disponibles para la entrega'}
               </h4>
               <p className="mt-0.5 leading-relaxed">
-                Se han agotado todas las disponibilidades para todos los productos (Rosa, Bouquet, Clavel, Alstroemeria y Gypso) para la{' '}
-                <strong>{semanaEntrega}</strong> (entrega el <strong>{formatShortDate(fechaEntrega)}</strong>). No es posible registrar más solicitudes esta semana.
+                {cuposSemana.todosAgotados ? (
+                  <>
+                    Se han agotado todas las disponibilidades para todos los productos (Rosa, Bouquet, Clavel, Alstroemeria y Gypso) para la entrega del <strong>{formatShortDate(fechaEntrega)}</strong>. No es posible registrar más solicitudes.
+                  </>
+                ) : (
+                  <>
+                    No hay disponibilidad de productos para la entrega del{' '}
+                    <strong>{formatShortDate(fechaEntrega)}</strong> por restricciones de temporada y/o cupo.
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -511,7 +570,7 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as FlowerType[]).map((f) => {
-                const deshabilitado =
+                const agotadoPorCupo =
                   f === 'Rosa'
                     ? cuposSemana.rosaAgotado && cuposSemana.bouquetAgotado
                     : f === 'Clavel'
@@ -519,11 +578,14 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
                     : f === 'Alstroemeria'
                     ? cuposSemana.alstroemeriaAgotado
                     : cuposSemana.gypsoAgotado;
+                const bloqueoTemp = bloqueosTemporadaSemana[f];
+                const deshabilitado = agotadoPorCupo || bloqueoTemp.bloqueado;
                 return (
                   <div key={f} className="space-y-2">
                     <button
                       type="button"
                       disabled={deshabilitado}
+                      title={bloqueoTemp.bloqueado ? bloqueoTemp.mensaje : undefined}
                       onClick={() => {
                         if (f !== florRamo) {
                           setFlorRamo(f);
@@ -545,8 +607,12 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
                     >
                       <span>
                         {f}
-                        {deshabilitado && (
-                          <span className="ml-1.5 text-[10px] text-[#E60000] font-bold">(Agotado)</span>
+                        {bloqueoTemp.bloqueado ? (
+                          <span className="ml-1.5 text-[10px] text-amber-700 font-bold">(No disponible)</span>
+                        ) : (
+                          agotadoPorCupo && (
+                            <span className="ml-1.5 text-[10px] text-[#E60000] font-bold">(Agotado)</span>
+                          )
                         )}
                       </span>
                     </button>
@@ -627,6 +693,21 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
                 Seleccione una opción de Rosa: Rosa (Color), Rosa (Rojo) o Bouquet.
               </p>
             )}
+            {productosBloqueadosLista.length > 0 && (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h4 className="font-extrabold text-amber-950">
+                    Restricción por temporada / disponibilidad
+                  </h4>
+                  <ul className="space-y-1 list-disc list-inside text-amber-900 font-medium">
+                    {productosBloqueadosLista.map((item) => (
+                      <li key={item.flor}>{item.eval.mensaje}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
             {productoCompleto && (
               <p className="text-xs text-slate-600 font-medium">
                 Producto: <span className="text-[#0a2958] font-bold">{descripcionProducto}</span>
@@ -643,10 +724,7 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
               <h3 className="text-sm font-extrabold text-[#0a2958] uppercase tracking-wider">3. Fecha de Entrega</h3>
             </div>
             <div className="max-w-md">
-              <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-bold text-slate-700">Fecha de entrega</label>
-                <span className="text-[11px] font-bold text-[#E60000] bg-[#E60000]/10 px-2 py-0.5 rounded-md">{semanaEntrega}</span>
-              </div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Fecha de entrega</label>
               <div className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-900">{ventana.labelEntrega}</div>
             </div>
             {(cuposSemana.todosAgotados || cuposSemana.estaAgotado) && (
@@ -660,8 +738,8 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
                   </h4>
                   <p className="mt-0.5">
                     {cuposSemana.todosAgotados
-                      ? `No hay más disponibilidad para ningún producto en la ${semanaEntrega} (entrega el ${formatShortDate(fechaEntrega)}).`
-                      : `Se alcanzó el límite semanal entre las tres sedes para este producto en la ${semanaEntrega} (entrega el ${formatShortDate(fechaEntrega)}).`}
+                      ? `No hay más disponibilidad para ningún producto para la entrega del ${formatShortDate(fechaEntrega)}.`
+                      : `Se alcanzó el límite disponible entre las tres sedes para este producto (entrega el ${formatShortDate(fechaEntrega)}).`}
                   </p>
                 </div>
               </div>
@@ -670,8 +748,8 @@ export const SolicitudForm: React.FC<SolicitudFormProps> = ({
 
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="text-xs text-slate-500">Campos con <span className="text-[#E60000] font-bold">*</span> son obligatorios.</div>
-            <button type="submit" disabled={isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados}
-              className={`w-full sm:w-auto px-8 py-3 rounded-xl text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-md transition ${isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || cuposSemana.estaAgotado || cuposSemana.todosAgotados ? 'bg-slate-400 cursor-not-allowed opacity-60' : 'bg-[#0a2958] hover:bg-[#0d346e]'}`}>
+            <button type="submit" disabled={isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || !!bloqueoProductoSeleccionado?.bloqueado || cuposSemana.estaAgotado || cuposSemana.todosAgotados || todosNoDisponibles}
+              className={`w-full sm:w-auto px-8 py-3 rounded-xl text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-md transition ${isSubmitting || validacionNoReclamoMes.bloqueado || !validacion15Dias.puedeSolicitar || !productoCompleto || !!bloqueoProductoSeleccionado?.bloqueado || cuposSemana.estaAgotado || cuposSemana.todosAgotados || todosNoDisponibles ? 'bg-slate-400 cursor-not-allowed opacity-60' : 'bg-[#0a2958] hover:bg-[#0d346e]'}`}>
               {isSubmitting ? (<><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Registrando…</span></>) : (<><Send className="w-4 h-4 text-[#E60000]" /><span>Registrar Solicitud de Flor</span></>)}
             </button>
           </div>
