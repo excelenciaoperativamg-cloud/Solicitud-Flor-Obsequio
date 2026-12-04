@@ -7,6 +7,7 @@ import {
   TrabajadorMaestro,
   FormularioPermisoKey,
   PermisosFormulariosMap,
+  AdminPermisosConfig,
   CorreoAutorizadoFormKey,
   CorreosAutorizadosMap,
   EstadoEntregaSolicitud,
@@ -16,6 +17,8 @@ import {
 import {
   DEFAULT_PERMISOS_FORMULARIOS,
   clonarPermisosFormularios,
+  DEFAULT_ADMIN_PERMISOS_CONFIG,
+  clonarAdminPermisosConfig,
 } from '../utils/roles';
 import {
   DEFAULT_CORREOS_AUTORIZADOS,
@@ -1006,6 +1009,7 @@ export const syncMaestroFromDriveApi = async (): Promise<{
 };
 
 const PERMISOS_LOCAL_KEY = 'sfo_permisos_formularios_v1';
+const ADMIN_CONFIG_LOCAL_KEY = 'sfo_admin_permisos_config_v1';
 
 export function getPermisosLocalCache(): PermisosFormulariosMap {
   try {
@@ -1024,8 +1028,25 @@ function savePermisosLocalCache(permisos: PermisosFormulariosMap) {
   } catch {}
 }
 
+export function getAdminPermisosConfigLocalCache(): AdminPermisosConfig {
+  try {
+    const raw = localStorage.getItem(ADMIN_CONFIG_LOCAL_KEY);
+    if (!raw) return clonarAdminPermisosConfig(DEFAULT_ADMIN_PERMISOS_CONFIG);
+    return clonarAdminPermisosConfig(JSON.parse(raw));
+  } catch {
+    return clonarAdminPermisosConfig(DEFAULT_ADMIN_PERMISOS_CONFIG);
+  }
+}
+
+function saveAdminPermisosConfigLocalCache(adminConfig: AdminPermisosConfig) {
+  try {
+    localStorage.setItem(ADMIN_CONFIG_LOCAL_KEY, JSON.stringify(adminConfig));
+  } catch {}
+}
+
 export const fetchPermisosFormulariosApi = async (): Promise<{
   permisos: PermisosFormulariosMap;
+  adminConfig: AdminPermisosConfig;
   source: string;
   sheetsSupported: boolean;
   needsAppsScriptUpdate: boolean;
@@ -1035,9 +1056,12 @@ export const fetchPermisosFormulariosApi = async (): Promise<{
     if (!res.ok) throw new Error('Error al consultar permisos de formularios');
     const data = await res.json();
     const permisos = clonarPermisosFormularios(data.permisos);
+    const adminConfig = clonarAdminPermisosConfig(data.adminConfig);
     savePermisosLocalCache(permisos);
+    saveAdminPermisosConfigLocalCache(adminConfig);
     return {
       permisos,
+      adminConfig,
       source: data.source || 'local',
       sheetsSupported: !!data.sheetsSupported,
       needsAppsScriptUpdate: !!data.needsAppsScriptUpdate,
@@ -1046,6 +1070,7 @@ export const fetchPermisosFormulariosApi = async (): Promise<{
     console.warn('Usando respaldo local para permisos de formularios:', error);
     return {
       permisos: getPermisosLocalCache(),
+      adminConfig: getAdminPermisosConfigLocalCache(),
       source: 'local',
       sheetsSupported: false,
       needsAppsScriptUpdate: true,
@@ -1055,12 +1080,14 @@ export const fetchPermisosFormulariosApi = async (): Promise<{
 
 export const savePermisosFormulariosApi = async (params: {
   permisos: PermisosFormulariosMap;
+  adminConfig?: AdminPermisosConfig;
   usuarioCodigo: string;
   usuarioCargo: string;
   usuarioNombre?: string;
 }): Promise<{
   success: boolean;
   permisos: PermisosFormulariosMap;
+  adminConfig: AdminPermisosConfig;
   syncedToDrive: boolean;
   pendingAppsScriptUpdate: boolean;
 }> => {
@@ -1074,10 +1101,13 @@ export const savePermisosFormulariosApi = async (params: {
     throw new Error(data?.error || 'No se pudieron guardar los permisos.');
   }
   const permisos = clonarPermisosFormularios(data.permisos);
+  const adminConfig = clonarAdminPermisosConfig(data.adminConfig);
   savePermisosLocalCache(permisos);
+  saveAdminPermisosConfigLocalCache(adminConfig);
   return {
     success: true,
     permisos,
+    adminConfig,
     syncedToDrive: !!data.syncedToDrive,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
   };
@@ -1091,6 +1121,7 @@ export const restoreDefaultPermisosApi = async (params: {
 }): Promise<{
   success: boolean;
   permisos: PermisosFormulariosMap;
+  adminConfig: AdminPermisosConfig;
   syncedToDrive: boolean;
   pendingAppsScriptUpdate: boolean;
 }> => {
@@ -1107,13 +1138,59 @@ export const restoreDefaultPermisosApi = async (params: {
     throw new Error(data?.error || 'No se pudieron restaurar los permisos por defecto.');
   }
   const permisos = clonarPermisosFormularios(data.permisos);
+  const adminConfig = clonarAdminPermisosConfig(data.adminConfig);
   savePermisosLocalCache(permisos);
+  saveAdminPermisosConfigLocalCache(adminConfig);
   return {
     success: true,
     permisos,
+    adminConfig,
     syncedToDrive: !!data.syncedToDrive,
     pendingAppsScriptUpdate: !!data.pendingAppsScriptUpdate,
   };
+};
+
+export const verifyAdminCedulaApi = async (params: {
+  codigo: string;
+  cedula: string;
+}): Promise<{
+  success: boolean;
+  verified?: boolean;
+  isAdmin?: boolean;
+  requiresCedula?: boolean;
+  code?: string;
+  error?: string;
+}> => {
+  try {
+    const res = await fetch('/api/permisos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verificar_admin_cedula',
+        codigo: params.codigo,
+        cedula: params.cedula,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      return {
+        success: false,
+        code: data?.code,
+        error: data?.error || 'No se pudo verificar la cédula del administrador.',
+      };
+    }
+    return {
+      success: true,
+      verified: !!data.verified,
+      isAdmin: !!data.isAdmin,
+      requiresCedula: !!data.requiresCedula,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al verificar la cédula.',
+    };
+  }
 };
 
 const CORREOS_LOCAL_KEY = 'sfo_correos_autorizados_v1';

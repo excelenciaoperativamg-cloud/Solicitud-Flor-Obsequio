@@ -3,6 +3,7 @@ import {
   FormularioPermisoKey,
   PermisoFormulario,
   PermisosFormulariosMap,
+  AdminPermisosConfig,
 } from '../types';
 
 export function normalizarTextoRol(s: string): string {
@@ -123,6 +124,53 @@ export const DEFAULT_PERMISOS_FORMULARIOS: PermisosFormulariosMap = {
   },
 };
 
+export const DEFAULT_ADMIN_PERMISOS_CONFIG: AdminPermisosConfig = {
+  codigosAdicionales: [],
+  codigosDesactivados: [],
+  requerirCedula: true,
+};
+
+function limpiarListaCodigos(lista?: unknown): string[] {
+  if (!Array.isArray(lista)) return [];
+  const vistos = new Set<string>();
+  const salida: string[] = [];
+  for (const item of lista) {
+    const cod = String(item || '').trim().toUpperCase();
+    if (!cod || vistos.has(cod)) continue;
+    vistos.add(cod);
+    salida.push(cod);
+  }
+  return salida;
+}
+
+export function clonarAdminPermisosConfig(
+  origen?: Partial<AdminPermisosConfig> | null
+): AdminPermisosConfig {
+  return {
+    codigosAdicionales: limpiarListaCodigos(origen?.codigosAdicionales),
+    codigosDesactivados: limpiarListaCodigos(origen?.codigosDesactivados),
+    requerirCedula:
+      typeof origen?.requerirCedula === 'boolean'
+        ? origen.requerirCedula
+        : DEFAULT_ADMIN_PERMISOS_CONFIG.requerirCedula,
+  };
+}
+
+let adminPermisosConfigCache: AdminPermisosConfig = clonarAdminPermisosConfig(
+  DEFAULT_ADMIN_PERMISOS_CONFIG
+);
+
+export function setAdminPermisosConfigCache(
+  config?: Partial<AdminPermisosConfig> | null
+): AdminPermisosConfig {
+  adminPermisosConfigCache = clonarAdminPermisosConfig(config);
+  return adminPermisosConfigCache;
+}
+
+export function getAdminPermisosConfigCache(): AdminPermisosConfig {
+  return adminPermisosConfigCache;
+}
+
 function clonarReglaPermiso(regla?: Partial<PermisoFormulario>): PermisoFormulario {
   return {
     todos: Boolean(regla?.todos),
@@ -165,14 +213,11 @@ export function getPermisosFormulariosCache(): PermisosFormulariosMap {
 }
 
 /**
- * Administradores del sistema (ANALISTA GESTIÓN DE INFORMACIÓN EAI / Administrador):
- * Únicos usuarios con acceso administrativo total, configuración de Google Drive y editor de permisos.
+ * Indica si el cargo corresponde por defecto a un administrador del sistema.
  */
-export function esAdministradorSistema(trabajador?: TrabajadorMaestro | null): boolean {
+export function esCargoAdministradorPorDefecto(trabajador?: TrabajadorMaestro | null): boolean {
   if (!trabajador) return false;
-
   const cargo = normalizarTextoRol(trabajador.cargo || '');
-
   if (
     cargo.includes('analista') &&
     cargo.includes('gestion') &&
@@ -180,28 +225,65 @@ export function esAdministradorSistema(trabajador?: TrabajadorMaestro | null): b
   ) {
     return true;
   }
-
   return cargo === 'administrador' || cargo.startsWith('administrador ');
 }
 
 /**
+ * Administradores del sistema activos:
+ * Incluye cargos administrativos por defecto (ANALISTA GESTIÓN DE INFORMACIÓN EAI / Administrador)
+ * y colaboradores asignados manualmente, excluyendo aquellos desactivados en Permisos Formularios.
+ */
+export function esAdministradorSistema(
+  trabajador?: TrabajadorMaestro | null,
+  adminConfig?: AdminPermisosConfig | null
+): boolean {
+  if (!trabajador || trabajador.activo === false) return false;
+
+  const cfg = adminConfig || adminPermisosConfigCache || DEFAULT_ADMIN_PERMISOS_CONFIG;
+  const codigo = String(trabajador.codigo || '').trim().toUpperCase();
+
+  if (
+    codigo &&
+    Array.isArray(cfg.codigosDesactivados) &&
+    cfg.codigosDesactivados.some((c) => String(c || '').trim().toUpperCase() === codigo)
+  ) {
+    return false;
+  }
+
+  if (esCargoAdministradorPorDefecto(trabajador)) {
+    return true;
+  }
+
+  if (
+    codigo &&
+    Array.isArray(cfg.codigosAdicionales) &&
+    cfg.codigosAdicionales.some((c) => String(c || '').trim().toUpperCase() === codigo)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Roles con acceso a pestañas administrativas y a la hoja de Drive:
+ * - Administradores del sistema activos
  * - Auxiliar de Gestión humana (o área Gestión Humana)
  * - Cargos administrativos de Poscosecha (Auxiliar, Líder, Supervisor, Director)
  * No incluye operarios de línea aunque digan "Poscosecha" en el cargo.
  */
-export function esRolAdmin(trabajador?: TrabajadorMaestro | null): boolean {
-  if (!trabajador) return false;
+export function esRolAdmin(
+  trabajador?: TrabajadorMaestro | null,
+  adminConfig?: AdminPermisosConfig | null
+): boolean {
+  if (!trabajador || trabajador.activo === false) return false;
+  if (esAdministradorSistema(trabajador, adminConfig)) return true;
 
   const cargo = normalizarTextoRol(trabajador.cargo || '');
   const area = normalizarTextoRol(trabajador.area || '');
   const full = `${cargo} ${area}`;
 
   if (full.includes('gestion humana') || full.includes('auxiliar de gestion')) {
-    return true;
-  }
-
-  if (full.includes('analista') && full.includes('gestion') && full.includes('informacion')) {
     return true;
   }
 
@@ -224,10 +306,13 @@ export function esRolAdmin(trabajador?: TrabajadorMaestro | null): boolean {
 
 /**
  * Controla si el usuario puede visualizar la sección "Actualizar Maestro" (Hoja Maestro).
- * Exclusivo para el administrador (ANALISTA GESTIÓN DE INFORMACIÓN EAI / Administrador).
+ * Exclusivo para administradores del sistema activos.
  */
-export function puedeVerHojaMaestro(trabajador?: TrabajadorMaestro | null): boolean {
-  return esAdministradorSistema(trabajador);
+export function puedeVerHojaMaestro(
+  trabajador?: TrabajadorMaestro | null,
+  adminConfig?: AdminPermisosConfig | null
+): boolean {
+  return esAdministradorSistema(trabajador, adminConfig);
 }
 
 /**
@@ -281,10 +366,11 @@ export function esAnalistaGestionHumana(trabajador?: TrabajadorMaestro | null): 
 export function evaluarPermisoFormulario(
   trabajador: TrabajadorMaestro | null | undefined,
   formKey: FormularioPermisoKey,
-  permisosMap?: PermisosFormulariosMap | null
+  permisosMap?: PermisosFormulariosMap | null,
+  adminConfig?: AdminPermisosConfig | null
 ): boolean {
   if (!trabajador) return false;
-  if (esAdministradorSistema(trabajador)) return true;
+  if (esAdministradorSistema(trabajador, adminConfig)) return true;
 
   const codigoTrab = String(trabajador.codigo || '').trim().toUpperCase();
   if (formKey === 'formulario' && codigoTrab === '1234') return true;

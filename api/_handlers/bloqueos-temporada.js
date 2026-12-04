@@ -2,8 +2,8 @@ import {
   getBloqueosTemporadaStorage,
   saveBloqueosTemporadaStorage,
   getDriveConfigStorage,
-  getMaestroStorage,
   callAppsScript,
+  verificarEsAdministradorServer,
 } from '../_lib/storage.js';
 
 export const PRODUCTOS_TEMPORADA_VALIDOS = ['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'];
@@ -27,30 +27,7 @@ export function normalizarProductoTemporadaServer(raw) {
   return null;
 }
 
-function esCargoAdministrador(cargoRaw) {
-  const cargo = normalizarTexto(cargoRaw);
-  if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
-}
 
-function verificarEsAdministrador(usuarioCodigo, usuarioCargo) {
-  const cod = String(usuarioCodigo || '').trim().toUpperCase();
-  if (cod) {
-    const maestro = getMaestroStorage();
-    if (Array.isArray(maestro) && maestro.length > 0) {
-      const encontrado = maestro.find(
-        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
-      );
-      if (encontrado) {
-        return esCargoAdministrador(encontrado.cargo);
-      }
-    }
-  }
-  return esCargoAdministrador(usuarioCargo);
-}
 
 function esFechaISOValida(fecha) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '').trim())) return false;
@@ -168,7 +145,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = req.body || {};
 
-      if (!verificarEsAdministrador(body.usuarioCodigo, body.usuarioCargo)) {
+      if (!verificarEsAdministradorServer(body.usuarioCodigo, body.usuarioCargo)) {
         return res.status(403).json({
           success: false,
           error: 'Solo los administradores del sistema pueden configurar los bloqueos de temporada.',

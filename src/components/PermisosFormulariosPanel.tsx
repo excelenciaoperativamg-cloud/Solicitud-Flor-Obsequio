@@ -15,17 +15,22 @@ import {
   Eye,
   Lock,
   Globe,
+  KeyRound,
 } from 'lucide-react';
 import {
   TrabajadorMaestro,
   FormularioPermisoKey,
   PermisoFormulario,
   PermisosFormulariosMap,
+  AdminPermisosConfig,
 } from '../types';
 import {
   FORMULARIOS_PERMISOS_META,
   clonarPermisosFormularios,
+  clonarAdminPermisosConfig,
   evaluarPermisoFormulario,
+  esCargoAdministradorPorDefecto,
+  esAdministradorSistema,
   normalizarTextoRol,
 } from '../utils/roles';
 
@@ -33,10 +38,12 @@ interface PermisosFormulariosPanelProps {
   sesion: TrabajadorMaestro;
   maestro: TrabajadorMaestro[];
   permisos: PermisosFormulariosMap;
+  adminConfig: AdminPermisosConfig;
   sheetsSupported?: boolean;
   needsAppsScriptUpdate?: boolean;
   onGuardarPermisos: (
-    nuevosPermisos: PermisosFormulariosMap
+    nuevosPermisos: PermisosFormulariosMap,
+    nuevoAdminConfig?: AdminPermisosConfig
   ) => Promise<{
     success: boolean;
     error?: string;
@@ -50,8 +57,10 @@ interface PermisosFormulariosPanelProps {
 }
 
 export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> = ({
+  sesion,
   maestro,
   permisos,
+  adminConfig,
   needsAppsScriptUpdate,
   onGuardarPermisos,
   onRestaurarDefecto,
@@ -59,7 +68,12 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
   const [borrador, setBorrador] = useState<PermisosFormulariosMap>(() =>
     clonarPermisosFormularios(permisos)
   );
+  const [borradorAdmins, setBorradorAdmins] = useState<AdminPermisosConfig>(() =>
+    clonarAdminPermisosConfig(adminConfig)
+  );
   const [formSeleccionado, setFormSeleccionado] = useState<FormularioPermisoKey>('formulario');
+  const [busquedaAdmin, setBusquedaAdmin] = useState('');
+  const [avisoAdmin, setAvisoAdmin] = useState('');
   const [busquedaPersona, setBusquedaPersona] = useState('');
   const [busquedaCargo, setBusquedaCargo] = useState('');
   const [nuevaPalabraClave, setNuevaPalabraClave] = useState('');
@@ -76,9 +90,22 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
     setBorrador(clonarPermisosFormularios(permisos));
   }, [permisos]);
 
+  useEffect(() => {
+    setBorradorAdmins(clonarAdminPermisosConfig(adminConfig));
+  }, [adminConfig]);
+
   const hayCambios = useMemo(() => {
-    return JSON.stringify(borrador) !== JSON.stringify(clonarPermisosFormularios(permisos));
-  }, [borrador, permisos]);
+    const cambioFormularios =
+      JSON.stringify(borrador) !== JSON.stringify(clonarPermisosFormularios(permisos));
+    const cambioAdmins =
+      JSON.stringify(borradorAdmins) !== JSON.stringify(clonarAdminPermisosConfig(adminConfig));
+    return cambioFormularios || cambioAdmins;
+  }, [borrador, permisos, borradorAdmins, adminConfig]);
+
+  const codigoSesionActual = useMemo(
+    () => String(sesion?.codigo || '').trim().toUpperCase(),
+    [sesion?.codigo]
+  );
 
   // Catálogo de cargos únicos del Maestro con cantidad de colaboradores activos
   const cargosCatalogo = useMemo(() => {
@@ -108,6 +135,174 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
     return mapa;
   }, [maestro]);
 
+  // Cantidad de administradores activos en Maestro según el borrador actual
+  const totalAdminsActivosMaestro = useMemo(() => {
+    return maestro.filter(
+      (w) => w.activo !== false && esAdministradorSistema(w, borradorAdmins)
+    ).length;
+  }, [maestro, borradorAdmins]);
+
+  // Lista unificada de administradores (por cargo por defecto + asignados manualmente + desactivados)
+  const listaAdministradores = useMemo(() => {
+    const desactivadosSet = new Set(
+      borradorAdmins.codigosDesactivados.map((c) => c.trim().toUpperCase())
+    );
+    const adicionalesSet = new Set(
+      borradorAdmins.codigosAdicionales.map((c) => c.trim().toUpperCase())
+    );
+    const agregados = new Map<
+      string,
+      {
+        codigo: string;
+        nombre: string;
+        cargo: string;
+        sede: string;
+        origen: 'cargo' | 'asignado';
+        activo: boolean;
+        activoEnMaestro: boolean;
+        tieneCedula: boolean;
+        esSesionActual: boolean;
+      }
+    >();
+
+    for (const w of maestro) {
+      const cod = String(w.codigo || '').trim().toUpperCase();
+      if (!cod) continue;
+      const porCargo = esCargoAdministradorPorDefecto(w);
+      const esAdicional = adicionalesSet.has(cod);
+      const esDesactivado = desactivadosSet.has(cod);
+      if (!porCargo && !esAdicional && !esDesactivado) continue;
+
+      const activoEnMaestro = w.activo !== false;
+      const activo = activoEnMaestro && !esDesactivado;
+      const cedulaDigitos = String(w.cedula || '').replace(/\D/g, '');
+
+      agregados.set(cod, {
+        codigo: cod,
+        nombre: w.nombre || `Código ${cod}`,
+        cargo: w.cargo || 'Sin cargo',
+        sede: w.sede || 'MG',
+        origen: porCargo ? 'cargo' : 'asignado',
+        activo,
+        activoEnMaestro,
+        tieneCedula: cedulaDigitos.length > 0,
+        esSesionActual: cod === codigoSesionActual,
+      });
+    }
+
+    for (const cod of [...adicionalesSet, ...desactivadosSet]) {
+      if (!cod || agregados.has(cod)) continue;
+      agregados.set(cod, {
+        codigo: cod,
+        nombre: 'No registrado en Maestro',
+        cargo: 'Código manual',
+        sede: '-',
+        origen: 'asignado',
+        activo: !desactivadosSet.has(cod),
+        activoEnMaestro: false,
+        tieneCedula: false,
+        esSesionActual: cod === codigoSesionActual,
+      });
+    }
+
+    return Array.from(agregados.values()).sort((a, b) => {
+      if (a.activo !== b.activo) return a.activo ? -1 : 1;
+      if (a.origen !== b.origen) return a.origen === 'cargo' ? -1 : 1;
+      return a.nombre.localeCompare(b.nombre, 'es');
+    });
+  }, [maestro, borradorAdmins, codigoSesionActual]);
+
+  const resultadosBusquedaAdmin = useMemo(() => {
+    const q = normalizarTextoRol(busquedaAdmin);
+    if (!q) return [];
+    const yaEnLista = new Map(listaAdministradores.map((a) => [a.codigo, a]));
+    return maestro
+      .filter((w) => {
+        if (w.activo === false) return false;
+        const cod = String(w.codigo || '').trim().toUpperCase();
+        const existente = yaEnLista.get(cod);
+        if (existente && existente.activo) return false;
+        return (
+          normalizarTextoRol(w.codigo).includes(q) ||
+          normalizarTextoRol(w.cedula || '').includes(q) ||
+          normalizarTextoRol(w.nombre).includes(q) ||
+          normalizarTextoRol(w.cargo || '').includes(q)
+        );
+      })
+      .slice(0, 10);
+  }, [busquedaAdmin, maestro, listaAdministradores]);
+
+  const toggleAdminActivo = (codigo: string, actualmenteActivo: boolean) => {
+    const cod = String(codigo || '').trim().toUpperCase();
+    setMensajeEstado(null);
+    setAvisoAdmin('');
+
+    if (actualmenteActivo) {
+      if (cod === codigoSesionActual) {
+        setAvisoAdmin('No puedes desactivar tu propio usuario mientras tienes la sesión iniciada.');
+        return;
+      }
+      if (totalAdminsActivosMaestro <= 1) {
+        setAvisoAdmin('Debe permanecer al menos un administrador activo en el sistema.');
+        return;
+      }
+      setBorradorAdmins((prev) => {
+        if (prev.codigosDesactivados.some((c) => c.trim().toUpperCase() === cod)) return prev;
+        return {
+          ...prev,
+          codigosDesactivados: [...prev.codigosDesactivados, cod],
+        };
+      });
+    } else {
+      const trab = mapaMaestroPorCodigo.get(cod);
+      const esPorCargo = esCargoAdministradorPorDefecto(trab);
+      setBorradorAdmins((prev) => ({
+        ...prev,
+        codigosDesactivados: prev.codigosDesactivados.filter((c) => c.trim().toUpperCase() !== cod),
+        codigosAdicionales:
+          esPorCargo || prev.codigosAdicionales.some((c) => c.trim().toUpperCase() === cod)
+            ? prev.codigosAdicionales
+            : [...prev.codigosAdicionales, cod],
+      }));
+    }
+  };
+
+  const agregarAdmin = (trabajador: TrabajadorMaestro) => {
+    const cod = String(trabajador.codigo || '').trim().toUpperCase();
+    if (!cod) return;
+    setMensajeEstado(null);
+    setAvisoAdmin('');
+    const esPorCargo = esCargoAdministradorPorDefecto(trabajador);
+    setBorradorAdmins((prev) => ({
+      ...prev,
+      codigosDesactivados: prev.codigosDesactivados.filter((c) => c.trim().toUpperCase() !== cod),
+      codigosAdicionales:
+        esPorCargo || prev.codigosAdicionales.some((c) => c.trim().toUpperCase() === cod)
+          ? prev.codigosAdicionales
+          : [...prev.codigosAdicionales, cod],
+    }));
+    setBusquedaAdmin('');
+  };
+
+  const quitarAdminManual = (codigo: string, actualmenteActivo: boolean) => {
+    const cod = String(codigo || '').trim().toUpperCase();
+    setMensajeEstado(null);
+    setAvisoAdmin('');
+    if (cod === codigoSesionActual) {
+      setAvisoAdmin('No puedes retirar tu propio usuario mientras tienes la sesión iniciada.');
+      return;
+    }
+    if (actualmenteActivo && totalAdminsActivosMaestro <= 1) {
+      setAvisoAdmin('Debe permanecer al menos un administrador activo en el sistema.');
+      return;
+    }
+    setBorradorAdmins((prev) => ({
+      ...prev,
+      codigosAdicionales: prev.codigosAdicionales.filter((c) => c.trim().toUpperCase() !== cod),
+      codigosDesactivados: prev.codigosDesactivados.filter((c) => c.trim().toUpperCase() !== cod),
+    }));
+  };
+
   // Conteo de personas habilitadas por formulario según el borrador actual
   const conteosPorFormulario = useMemo(() => {
     const conteos: Record<string, number> = {};
@@ -115,14 +310,14 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
     for (const meta of FORMULARIOS_PERMISOS_META) {
       let c = 0;
       for (const w of activos) {
-        if (evaluarPermisoFormulario(w, meta.key, borrador)) {
+        if (evaluarPermisoFormulario(w, meta.key, borrador, borradorAdmins)) {
           c += 1;
         }
       }
       conteos[meta.key] = c;
     }
     return conteos;
-  }, [maestro, borrador]);
+  }, [maestro, borrador, borradorAdmins]);
 
   const metaActual = useMemo(
     () =>
@@ -194,7 +389,11 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
     if (!mostrarVistaPrevia) return [];
     const q = normalizarTextoRol(busquedaPreview);
     return maestro
-      .filter((w) => w.activo !== false && evaluarPermisoFormulario(w, formSeleccionado, borrador))
+      .filter(
+        (w) =>
+          w.activo !== false &&
+          evaluarPermisoFormulario(w, formSeleccionado, borrador, borradorAdmins)
+      )
       .filter((w) => {
         if (!q) return true;
         return (
@@ -205,7 +404,7 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
         );
       })
       .slice(0, 60);
-  }, [mostrarVistaPrevia, busquedaPreview, maestro, formSeleccionado, borrador]);
+  }, [mostrarVistaPrevia, busquedaPreview, maestro, formSeleccionado, borrador, borradorAdmins]);
 
   const toggleCargo = (cargoNombre: string) => {
     const normTarget = normalizarTextoRol(cargoNombre);
@@ -288,10 +487,15 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
   };
 
   const handleGuardar = async () => {
+    if (totalAdminsActivosMaestro < 1) {
+      setAvisoAdmin('Debe permanecer al menos un administrador activo en el sistema.');
+      return;
+    }
     setGuardando(true);
     setMensajeEstado(null);
+    setAvisoAdmin('');
     try {
-      const res = await onGuardarPermisos(borrador);
+      const res = await onGuardarPermisos(borrador, borradorAdmins);
       if (!res.success) {
         setMensajeEstado({
           tipo: 'err',
@@ -306,7 +510,7 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
       } else {
         setMensajeEstado({
           tipo: 'ok',
-          texto: 'Permisos guardados y sincronizados correctamente con Google Drive.',
+          texto: 'Permisos y administradores guardados y sincronizados correctamente con Google Drive.',
         });
       }
     } catch (err: any) {
@@ -358,7 +562,7 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
               Permisos de Acceso a Formularios
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Defina quién puede visualizar y registrar en cada formulario por persona (código), cargo o acceso general.
+              Gestione administradores activos, verificación por cédula y acceso a cada formulario por código o cargo.
             </p>
           </div>
         </div>
@@ -420,6 +624,223 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
           </span>
         </div>
       )}
+
+      {/* Sección: Administradores del Sistema */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#0a2958]/10 text-[#0a2958] flex items-center justify-center shrink-0">
+              <KeyRound className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-extrabold text-[#0a2958]">
+                  Administradores del Sistema
+                </h3>
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
+                  {totalAdminsActivosMaestro} activo{totalAdminsActivosMaestro === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Active o desactive administradores (por cargo o asignados manualmente) y controle si se solicita su número de cédula al iniciar sesión.
+              </p>
+            </div>
+          </div>
+
+          {/* Switch: Solicitar cédula al iniciar sesión */}
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/80 shrink-0">
+            <div>
+              <p className="text-xs font-extrabold text-[#0a2958]">
+                Pedir cédula al ingresar como administrador
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Valida contra la cédula registrada en el Maestro
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={borradorAdmins.requerirCedula}
+              onClick={() => {
+                setMensajeEstado(null);
+                setAvisoAdmin('');
+                setBorradorAdmins((prev) => ({
+                  ...prev,
+                  requerirCedula: !prev.requerirCedula,
+                }));
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                borradorAdmins.requerirCedula ? 'bg-emerald-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                  borradorAdmins.requerirCedula ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
+        {avisoAdmin && (
+          <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>{avisoAdmin}</span>
+          </div>
+        )}
+
+        {/* Buscador para agregar administrador desde Maestro */}
+        <div className="space-y-2">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={busquedaAdmin}
+              onChange={(e) => setBusquedaAdmin(e.target.value)}
+              placeholder="Agregar administrador desde Maestro por código, cédula o nombre..."
+              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#0a2958] focus:ring-2 focus:ring-[#0a2958]/15"
+            />
+          </div>
+
+          {resultadosBusquedaAdmin.length > 0 && (
+            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto bg-slate-50/70">
+              {resultadosBusquedaAdmin.map((w) => (
+                <div
+                  key={w.codigo}
+                  className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-white transition"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      <span className="font-mono text-[#0a2958] mr-1.5">{w.codigo}</span>
+                      {w.nombre}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {w.cargo || 'Sin cargo'} · {w.sede}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => agregarAdmin(w)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0a2958] hover:bg-[#0d346e] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Habilitar admin</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Tarjetas de administradores */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {listaAdministradores.map((adm) => {
+            const bloquearDesactivar =
+              adm.activo && (adm.esSesionActual || totalAdminsActivosMaestro <= 1);
+            return (
+              <div
+                key={adm.codigo}
+                className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition ${
+                  adm.activo
+                    ? 'border-[#0a2958]/20 bg-[#0a2958]/[0.02]'
+                    : 'border-slate-200 bg-slate-50/70 opacity-85'
+                }`}
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-extrabold text-[#0a2958]">
+                      {adm.codigo}
+                    </span>
+                    <span className="text-xs font-extrabold text-slate-900 truncate">
+                      {adm.nombre}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {adm.cargo} · {adm.sede}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        adm.origen === 'cargo'
+                          ? 'bg-slate-100 text-slate-700 border-slate-200'
+                          : 'bg-blue-50 text-[#0a2958] border-blue-200'
+                      }`}
+                    >
+                      {adm.origen === 'cargo' ? 'Por cargo' : 'Asignado'}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        adm.activo
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-[#E60000] border-rose-200'
+                      }`}
+                    >
+                      {adm.activo
+                        ? 'Activo'
+                        : adm.activoEnMaestro
+                        ? 'Desactivado'
+                        : 'Inactivo en Maestro'}
+                    </span>
+                    {!adm.tieneCedula && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        Sin cédula en Maestro
+                      </span>
+                    )}
+                    {adm.esSesionActual && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#0a2958] text-white">
+                        Sesión actual
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={adm.activo}
+                    disabled={!adm.activoEnMaestro || bloquearDesactivar}
+                    title={
+                      !adm.activoEnMaestro
+                        ? 'Trabajador inactivo o no encontrado en Maestro'
+                        : adm.esSesionActual
+                        ? 'No puedes desactivar tu propia sesión'
+                        : totalAdminsActivosMaestro <= 1 && adm.activo
+                        ? 'Debe quedar al menos un administrador activo'
+                        : adm.activo
+                        ? 'Desactivar administrador'
+                        : 'Activar administrador'
+                    }
+                    onClick={() => toggleAdminActivo(adm.codigo, adm.activo)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                      !adm.activoEnMaestro || bloquearDesactivar
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    } ${adm.activo ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                        adm.activo ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+
+                  {adm.origen === 'asignado' && !adm.esSesionActual && (
+                    <button
+                      type="button"
+                      onClick={() => quitarAdminManual(adm.codigo, adm.activo)}
+                      title="Quitar de administradores asignados"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#E60000] hover:bg-red-50 transition cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Distribución principal: Lista de formularios + Editor de reglas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -505,8 +926,7 @@ export const PermisosFormulariosPanel: React.FC<PermisosFormulariosPanelProps> =
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2.5 text-xs text-slate-700">
               <Lock className="w-4 h-4 text-[#0a2958] shrink-0" />
               <span>
-                Los <strong>administradores</strong> (<em>ANALISTA GESTIÓN DE INFORMACIÓN EAI</em> /{' '}
-                <em>Administrador</em>) siempre conservan acceso garantizado a este formulario.
+                Los <strong>administradores activos</strong> configurados arriba conservan acceso garantizado a este formulario.
               </span>
             </div>
 

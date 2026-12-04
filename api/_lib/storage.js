@@ -328,19 +328,130 @@ function normalizarTextoRolServer(raw) {
     .trim();
 }
 
-function esCargoAutorizadoEstadoServer(cargoRaw) {
+export const ADMIN_CONFIG_STORAGE_KEY = '__administradores__';
+
+export function esCargoAdministradorServer(cargoRaw) {
+  const cargo = normalizarTextoRolServer(cargoRaw);
+  if (!cargo) return false;
+  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
+    return true;
+  }
+  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
+}
+
+function limpiarCodigosServer(lista) {
+  if (!Array.isArray(lista)) return [];
+  const vistos = new Set();
+  const out = [];
+  for (const item of lista) {
+    const cod = String(item || '').trim().toUpperCase();
+    if (!cod || vistos.has(cod)) continue;
+    vistos.add(cod);
+    out.push(cod);
+  }
+  return out;
+}
+
+export function normalizarAdminConfigServer(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      codigosAdicionales: [],
+      codigosDesactivados: [],
+      requerirCedula: true,
+    };
+  }
+  const codigosAdicionales = limpiarCodigosServer(
+    Array.isArray(raw.codigosAdicionales) ? raw.codigosAdicionales : raw.codigos
+  );
+  const codigosDesactivados = limpiarCodigosServer(
+    Array.isArray(raw.codigosDesactivados) ? raw.codigosDesactivados : raw.codigosExcluidos
+  );
+  const requerirCedula =
+    typeof raw.requerirCedula === 'boolean'
+      ? raw.requerirCedula
+      : typeof raw.todos === 'boolean'
+      ? raw.todos
+      : true;
+  return {
+    codigosAdicionales,
+    codigosDesactivados,
+    requerirCedula,
+  };
+}
+
+export function getAdminConfigServer() {
+  const permisos = getPermisosFormulariosStorage();
+  if (permisos && typeof permisos === 'object') {
+    if (permisos[ADMIN_CONFIG_STORAGE_KEY]) {
+      return normalizarAdminConfigServer(permisos[ADMIN_CONFIG_STORAGE_KEY]);
+    }
+    if (permisos.adminConfig) {
+      return normalizarAdminConfigServer(permisos.adminConfig);
+    }
+  }
+  return normalizarAdminConfigServer(null);
+}
+
+export function contarAdministradoresActivosServer(adminConfigInput) {
+  const cfg = normalizarAdminConfigServer(adminConfigInput);
+  const desactSet = new Set(cfg.codigosDesactivados);
+  const adicSet = new Set(cfg.codigosAdicionales);
+  const maestro = getMaestroStorage();
+  let activos = 0;
+  if (Array.isArray(maestro) && maestro.length > 0) {
+    for (const w of maestro) {
+      if (!w || w.activo === false) continue;
+      const cod = String(w.codigo || '').trim().toUpperCase();
+      if (!cod || desactSet.has(cod)) continue;
+      if (esCargoAdministradorServer(w.cargo) || adicSet.has(cod)) {
+        activos += 1;
+      }
+    }
+  }
+  return activos;
+}
+
+export function verificarEsAdministradorServer(usuarioCodigo, usuarioCargo, adminConfigOverride = null) {
+  const cfg = adminConfigOverride ? normalizarAdminConfigServer(adminConfigOverride) : getAdminConfigServer();
+  const cod = String(usuarioCodigo || '').trim().toUpperCase();
+
+  if (cod && cfg.codigosDesactivados.includes(cod)) {
+    return false;
+  }
+
+  if (cod) {
+    const maestro = getMaestroStorage();
+    if (Array.isArray(maestro) && maestro.length > 0) {
+      const encontrado = maestro.find(
+        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
+      );
+      if (encontrado) {
+        if (encontrado.activo === false) return false;
+        if (esCargoAdministradorServer(encontrado.cargo)) return true;
+        return cfg.codigosAdicionales.includes(cod);
+      }
+    }
+    if (cfg.codigosAdicionales.includes(cod)) return true;
+  }
+
+  return esCargoAdministradorServer(usuarioCargo);
+}
+
+function esCargoAutorizadoEstadoNoAdminServer(cargoRaw) {
   const cargo = normalizarTextoRolServer(cargoRaw);
   if (!cargo) return false;
   if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('HUMANA')) {
     return true;
   }
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
+  if (
+    cargo.includes('POSCOSECHA') &&
+    ((cargo.includes('AUXILIAR') && cargo.includes('TECNICO')) ||
+      cargo.includes('JEFE') ||
+      cargo.includes('DIRECTOR'))
+  ) {
     return true;
   }
-  if (cargo.includes('POSCOSECHA') && (cargo.includes('AUXILIAR') && cargo.includes('TECNICO') || cargo.includes('JEFE') || cargo.includes('DIRECTOR'))) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
+  return false;
 }
 
 function cumpleReglaPermisoConsolidadoServer(regla, codigoNorm, cargoNorm) {
@@ -366,6 +477,7 @@ function cumpleReglaPermisoConsolidadoServer(regla, codigoNorm, cargoNorm) {
 }
 
 export function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
+  if (verificarEsAdministradorServer(usuarioCodigo, usuarioCargo)) return true;
   const cod = String(usuarioCodigo || '').trim().toUpperCase();
   let cargoEfectivo = String(usuarioCargo || '').trim();
   if (cod) {
@@ -379,7 +491,7 @@ export function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
       }
     }
   }
-  if (esCargoAutorizadoEstadoServer(cargoEfectivo)) return true;
+  if (esCargoAutorizadoEstadoNoAdminServer(cargoEfectivo)) return true;
   const permisos = getPermisosFormulariosStorage();
   if (permisos?.consolidado) {
     return cumpleReglaPermisoConsolidadoServer(
@@ -392,6 +504,7 @@ export function verificarAutorizacionEditorEstado(usuarioCodigo, usuarioCargo) {
 }
 
 export function verificarAutorizacionEditorReclamoRamo(usuarioCodigo, usuarioCargo) {
+  if (verificarEsAdministradorServer(usuarioCodigo, usuarioCargo)) return true;
   const cod = String(usuarioCodigo || '').trim().toUpperCase();
   let cargoEfectivo = String(usuarioCargo || '').trim();
   if (cod) {
@@ -407,15 +520,10 @@ export function verificarAutorizacionEditorReclamoRamo(usuarioCodigo, usuarioCar
   }
   const cargo = normalizarTextoRolServer(cargoEfectivo);
   if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  if (cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ')) {
-    return true;
-  }
   return (
     cargo.includes('POSCOSECHA') &&
     (cargo.includes('AUXILIAR') || cargo.includes('JEFE') || cargo.includes('DIRECTOR'))
   );
 }
+
 

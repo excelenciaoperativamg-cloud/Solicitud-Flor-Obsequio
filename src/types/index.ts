@@ -178,6 +178,12 @@ export interface PermisoFormulario {
 
 export type PermisosFormulariosMap = Record<FormularioPermisoKey, PermisoFormulario>;
 
+export interface AdminPermisosConfig {
+  codigosAdicionales: string[];
+  codigosDesactivados: string[];
+  requerirCedula: boolean;
+}
+
 export type EstadoSolicitudGeneral =
   | 'Pendiente Aprobación'
   | 'Aprobado'

@@ -3,7 +3,13 @@ import {
   savePermisosFormulariosStorage,
   getDriveConfigStorage,
   getMaestroStorage,
+  saveMaestroStorage,
   callAppsScript,
+  ADMIN_CONFIG_STORAGE_KEY,
+  normalizarAdminConfigServer,
+  getAdminConfigServer,
+  contarAdministradoresActivosServer,
+  verificarEsAdministradorServer,
 } from '../_lib/storage.js';
 
 export const DEFAULT_PERMISOS_FORMULARIOS = {
@@ -63,6 +69,9 @@ export const DEFAULT_PERMISOS_FORMULARIOS = {
 };
 
 const FORM_KEYS = Object.keys(DEFAULT_PERMISOS_FORMULARIOS);
+const ADMIN_CEDULA_ATTEMPTS = new Map();
+const MAX_FAILED_CEDULA_ATTEMPTS = 5;
+const CEDULA_COOLDOWN_MS = 60 * 1000;
 
 function normalizarTextoComp(raw) {
   return String(raw || '')
@@ -73,29 +82,8 @@ function normalizarTextoComp(raw) {
     .trim();
 }
 
-function esCargoAdministrador(cargoRaw) {
-  const cargo = normalizarTextoComp(cargoRaw);
-  if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
-}
-
-function verificarEsAdministrador(usuarioCodigo, usuarioCargo) {
-  const cod = String(usuarioCodigo || '').trim().toUpperCase();
-  if (cod) {
-    const maestro = getMaestroStorage();
-    if (Array.isArray(maestro) && maestro.length > 0) {
-      const encontrado = maestro.find(
-        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
-      );
-      if (encontrado) {
-        return esCargoAdministrador(encontrado.cargo);
-      }
-    }
-  }
-  return esCargoAdministrador(usuarioCargo);
+function normalizarDigitos(raw) {
+  return String(raw || '').replace(/\D/g, '');
 }
 
 function limpiarListaTextos(arr, uppercase = false) {
@@ -148,6 +136,41 @@ export function mergePermisosConDefaults(rawMap) {
   return out;
 }
 
+function buildStoragePayload(permisosMap, adminConfig) {
+  const cleanPermisos = mergePermisosConDefaults(permisosMap);
+  const cleanAdmin = normalizarAdminConfigServer(adminConfig);
+  return {
+    ...cleanPermisos,
+    [ADMIN_CONFIG_STORAGE_KEY]: {
+      todos: Boolean(cleanAdmin.requerirCedula),
+      cargos: [],
+      palabrasClaveCargo: [],
+      codigos: [...cleanAdmin.codigosAdicionales],
+      codigosExcluidos: [...cleanAdmin.codigosDesactivados],
+    },
+  };
+}
+
+function checkCedulaCooldown(codigoNorm) {
+  const entry = ADMIN_CEDULA_ATTEMPTS.get(codigoNorm);
+  if (!entry) return null;
+  if (entry.blockedUntil && Date.now() < entry.blockedUntil) {
+    const segs = Math.max(1, Math.ceil((entry.blockedUntil - Date.now()) / 1000));
+    return segs;
+  }
+  if (entry.blockedUntil && Date.now() >= entry.blockedUntil) {
+    ADMIN_CEDULA_ATTEMPTS.delete(codigoNorm);
+  }
+  return null;
+}
+
+function registerCedulaFailure(codigoNorm) {
+  const prev = ADMIN_CEDULA_ATTEMPTS.get(codigoNorm) || { count: 0, blockedUntil: 0 };
+  const nextCount = prev.count + 1;
+  const blockedUntil = nextCount >= MAX_FAILED_CEDULA_ATTEMPTS ? Date.now() + CEDULA_COOLDOWN_MS : 0;
+  ADMIN_CEDULA_ATTEMPTS.set(codigoNorm, { count: nextCount, blockedUntil });
+}
+
 export default async function handler(req, res) {
   try {
     const driveCfg = getDriveConfigStorage();
@@ -155,14 +178,114 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = req.body || {};
 
-      if (!verificarEsAdministrador(body.usuarioCodigo, body.usuarioCargo)) {
-        return res.status(403).json({
-          success: false,
-          error: 'Solo los administradores del sistema pueden editar los permisos de los formularios.',
+      // Verificación de cédula para inicio de sesión de administradores
+      if (body.action === 'verificar_admin_cedula') {
+        const codigoInput = String(body.codigo || '').trim().toUpperCase();
+        const cedulaInput = normalizarDigitos(body.cedula);
+        if (!codigoInput) {
+          return res.status(400).json({
+            success: false,
+            error: 'Debe indicar su código de trabajador.',
+          });
+        }
+
+        const cooldownSegs = checkCedulaCooldown(codigoInput);
+        if (cooldownSegs) {
+          return res.status(429).json({
+            success: false,
+            error: `Demasiados intentos fallidos. Espere ${cooldownSegs} segundos antes de intentar nuevamente.`,
+          });
+        }
+
+        let maestro = getMaestroStorage();
+        let trabajador = Array.isArray(maestro)
+          ? maestro.find((w) => String(w?.codigo || '').trim().toUpperCase() === codigoInput && w?.activo !== false)
+          : null;
+
+        if ((!trabajador || !normalizarDigitos(trabajador.cedula)) && driveCfg.webhookUrl) {
+          try {
+            const sheetData = await callAppsScript(driveCfg.webhookUrl);
+            if (Array.isArray(sheetData?.workers) && sheetData.workers.length > 0) {
+              saveMaestroStorage(sheetData.workers);
+              maestro = getMaestroStorage();
+              trabajador = maestro.find(
+                (w) => String(w?.codigo || '').trim().toUpperCase() === codigoInput && w?.activo !== false
+              );
+            }
+          } catch (syncErr) {
+            console.warn('[permisos] aviso refrescando maestro para verificar cédula:', syncErr?.message || syncErr);
+          }
+        }
+
+        if (!trabajador) {
+          return res.status(404).json({
+            success: false,
+            error: 'Ese código no está activo en el maestro. Verifique e intente de nuevo.',
+          });
+        }
+
+        const adminConfigActual = getAdminConfigServer();
+        const esAdminActivo = verificarEsAdministradorServer(
+          trabajador.codigo,
+          trabajador.cargo,
+          adminConfigActual
+        );
+
+        if (!esAdminActivo || adminConfigActual.requerirCedula === false) {
+          ADMIN_CEDULA_ATTEMPTS.delete(codigoInput);
+          return res.status(200).json({
+            success: true,
+            verified: true,
+            isAdmin: esAdminActivo,
+            requiresCedula: false,
+          });
+        }
+
+        const cedulaRegistrada = normalizarDigitos(trabajador.cedula);
+        if (!cedulaRegistrada) {
+          return res.status(400).json({
+            success: false,
+            code: 'MISSING_CEDULA',
+            error:
+              'Su usuario administrador no tiene número de cédula registrado en el Maestro. Verifique la columna Cédula en Google Sheets y sincronice el Maestro.',
+          });
+        }
+
+        if (!cedulaInput) {
+          return res.status(400).json({
+            success: false,
+            error: 'Ingrese su número de cédula para confirmar su identidad de administrador.',
+          });
+        }
+
+        if (cedulaInput !== cedulaRegistrada) {
+          registerCedulaFailure(codigoInput);
+          return res.status(401).json({
+            success: false,
+            error: 'Número de cédula incorrecto. Verifique e intente de nuevo.',
+          });
+        }
+
+        ADMIN_CEDULA_ATTEMPTS.delete(codigoInput);
+        return res.status(200).json({
+          success: true,
+          verified: true,
+          isAdmin: true,
+          requiresCedula: true,
         });
       }
 
+      if (!verificarEsAdministradorServer(body.usuarioCodigo, body.usuarioCargo)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Solo los administradores del sistema activos pueden editar los permisos.',
+        });
+      }
+
+      const adminConfigActual = getAdminConfigServer();
+      let siguienteAdminConfig = adminConfigActual;
       let siguienteMapa;
+
       if (body.action === 'restaurar_defecto') {
         const actuales = mergePermisosConDefaults(getPermisosFormulariosStorage());
         const targetKey = String(body.formKey || '').trim();
@@ -182,9 +305,31 @@ export default async function handler(req, res) {
           });
         }
         siguienteMapa = mergePermisosConDefaults(body.permisos);
+
+        if (body.adminConfig && typeof body.adminConfig === 'object') {
+          siguienteAdminConfig = normalizarAdminConfigServer(body.adminConfig);
+          const callerCod = String(body.usuarioCodigo || '').trim().toUpperCase();
+          if (callerCod && siguienteAdminConfig.codigosDesactivados.includes(callerCod)) {
+            return res.status(400).json({
+              success: false,
+              error: 'No puede desactivar su propio acceso de administrador mientras tiene la sesión activa.',
+            });
+          }
+          const maestroActual = getMaestroStorage();
+          if (Array.isArray(maestroActual) && maestroActual.length > 0) {
+            const activosRestantes = contarAdministradoresActivosServer(siguienteAdminConfig);
+            if (activosRestantes < 1) {
+              return res.status(400).json({
+                success: false,
+                error: 'Debe permanecer al menos un administrador activo en el sistema.',
+              });
+            }
+          }
+        }
       }
 
-      savePermisosFormulariosStorage(siguienteMapa);
+      const payloadStorage = buildStoragePayload(siguienteMapa, siguienteAdminConfig);
+      savePermisosFormulariosStorage(payloadStorage);
 
       let syncedToDrive = false;
       let pendingAppsScriptUpdate = false;
@@ -195,10 +340,14 @@ export default async function handler(req, res) {
           if (sheetData?.supportsPermisosFormularios === true) {
             await callAppsScript(driveCfg.webhookUrl, {
               action: 'guardar_permisos_formularios',
-              permisos: siguienteMapa,
+              permisos: payloadStorage,
               actualizadoPor: String(body.usuarioNombre || body.usuarioCodigo || 'Administrador').trim(),
             });
-            syncedToDrive = true;
+            if (sheetData?.supportsAdminPermisosConfig === true || !body.adminConfig) {
+              syncedToDrive = true;
+            } else {
+              pendingAppsScriptUpdate = true;
+            }
           } else {
             pendingAppsScriptUpdate = true;
           }
@@ -211,6 +360,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: true,
         permisos: siguienteMapa,
+        adminConfig: siguienteAdminConfig,
         syncedToDrive,
         pendingAppsScriptUpdate,
       });
@@ -219,6 +369,7 @@ export default async function handler(req, res) {
     // GET
     const locales = getPermisosFormulariosStorage();
     let permisosFinales = mergePermisosConDefaults(locales);
+    let adminConfigFinal = getAdminConfigServer();
     let source = locales ? 'local' : 'default';
     let sheetsSupported = false;
     let needsAppsScriptUpdate = true;
@@ -228,14 +379,19 @@ export default async function handler(req, res) {
         const data = await callAppsScript(driveCfg.webhookUrl);
         if (data?.supportsPermisosFormularios === true) {
           sheetsSupported = true;
-          needsAppsScriptUpdate = false;
+          needsAppsScriptUpdate = data?.supportsAdminPermisosConfig !== true;
           if (
             data.permisosFormularios &&
             typeof data.permisosFormularios === 'object' &&
             Object.keys(data.permisosFormularios).length > 0
           ) {
             permisosFinales = mergePermisosConDefaults(data.permisosFormularios);
-            savePermisosFormulariosStorage(permisosFinales);
+            if (data.permisosFormularios[ADMIN_CONFIG_STORAGE_KEY]) {
+              adminConfigFinal = normalizarAdminConfigServer(
+                data.permisosFormularios[ADMIN_CONFIG_STORAGE_KEY]
+              );
+            }
+            savePermisosFormulariosStorage(buildStoragePayload(permisosFinales, adminConfigFinal));
             source = 'sheets';
           }
         }
@@ -247,6 +403,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       permisos: permisosFinales,
+      adminConfig: adminConfigFinal,
       source,
       sheetsSupported,
       needsAppsScriptUpdate,
@@ -258,3 +415,4 @@ export default async function handler(req, res) {
     });
   }
 }
+

@@ -1860,6 +1860,7 @@ function doGet(e) {
       supportsObsequioVisitantes: true,
       supportsObsequioVisitantesEstado: true,
       supportsPermisosFormularios: true,
+      supportsAdminPermisosConfig: true,
       supportsCorreosAutorizados: true,
       supportsCorreosPorProducto: true,
       supportsCopiaGerenciaPorProducto: true,
@@ -2777,7 +2778,8 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
     "obsequio-visitantes": "Obsequio Visitantes",
     "solicitud-comunidad": "Solicitud Comunidad",
     "solicitudes": "Resumen Solicitud",
-    "consolidado": "Consolidado"
+    "consolidado": "Consolidado",
+    "__administradores__": "Administradores del Sistema"
   };
   var keys = [
     "formulario",
@@ -2786,7 +2788,8 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
     "obsequio-visitantes",
     "solicitud-comunidad",
     "solicitudes",
-    "consolidado"
+    "consolidado",
+    "__administradores__"
   ];
 
   sheet.clearContents();
@@ -2796,7 +2799,8 @@ function guardarPermisosFormularios(ss, permisosObj, actualizadoPor) {
 
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
-    var regra = (permisosObj && permisosObj[k]) ? permisosObj[k] : {};
+    var defaultRegla = (k === "__administradores__") ? { todos: true } : {};
+    var regra = (permisosObj && permisosObj[k]) ? permisosObj[k] : defaultRegla;
     rows.push([
       k,
       etiquetas[k] || k,
@@ -3247,6 +3251,7 @@ function doPost(e) {
         supportsObsequioVisitantes: true,
         supportsObsequioVisitantesEstado: true,
         supportsPermisosFormularios: true,
+        supportsAdminPermisosConfig: true,
         supportsCorreosAutorizados: true,
         supportsBloqueosTemporada: true,
         supportsCorreosPorProducto: true,
@@ -3267,7 +3272,8 @@ function doPost(e) {
         status: "success",
         message: "Permisos de formularios guardados en Google Drive",
         permisosFormularios: guardadosPermisos,
-        supportsPermisosFormularios: true
+        supportsPermisosFormularios: true,
+        supportsAdminPermisosConfig: true
       });
     }
 

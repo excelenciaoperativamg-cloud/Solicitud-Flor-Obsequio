@@ -2,8 +2,8 @@ import {
   getCorreosAutorizadosStorage,
   saveCorreosAutorizadosStorage,
   getDriveConfigStorage,
-  getMaestroStorage,
   callAppsScript,
+  verificarEsAdministradorServer,
 } from '../_lib/storage.js';
 
 export const PRODUCTO_CORREO_GRUPOS = ['alstroemeria', 'clavel', 'rosa-bouquet-gypso'];
@@ -102,30 +102,7 @@ export function obtenerGrupoProductoCorreo(producto) {
   return grupos.length > 0 ? grupos[0] : null;
 }
 
-function esCargoAdministrador(cargoRaw) {
-  const cargo = normalizarTextoComp(cargoRaw);
-  if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
-}
 
-function verificarEsAdministrador(usuarioCodigo, usuarioCargo) {
-  const cod = String(usuarioCodigo || '').trim().toUpperCase();
-  if (cod) {
-    const maestro = getMaestroStorage();
-    if (Array.isArray(maestro) && maestro.length > 0) {
-      const encontrado = maestro.find(
-        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
-      );
-      if (encontrado) {
-        return esCargoAdministrador(encontrado.cargo);
-      }
-    }
-  }
-  return esCargoAdministrador(usuarioCargo);
-}
 
 export function validarYLimpiarCorreos(rawInput) {
   const arr = Array.isArray(rawInput)
@@ -386,7 +363,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = req.body || {};
 
-      if (!verificarEsAdministrador(body.usuarioCodigo, body.usuarioCargo)) {
+      if (!verificarEsAdministradorServer(body.usuarioCodigo, body.usuarioCargo)) {
         return res.status(403).json({
           success: false,
           error: 'Solo los administradores del sistema pueden editar los correos autorizados.',

@@ -29,6 +29,7 @@ import {
   TrabajadorMaestro,
   FormularioPermisoKey,
   PermisosFormulariosMap,
+  AdminPermisosConfig,
   CorreoAutorizadoFormKey,
   CorreosAutorizadosMap,
   EstadoEntregaSolicitud,
@@ -63,6 +64,7 @@ import {
   savePermisosFormulariosApi,
   restoreDefaultPermisosApi,
   getPermisosLocalCache,
+  getAdminPermisosConfigLocalCache,
   fetchCorreosAutorizadosApi,
   saveCorreosAutorizadosApi,
   restoreDefaultCorreosAutorizadosApi,
@@ -97,6 +99,7 @@ import {
   puedeVerObsequioVisitantes,
   puedeVerConsolidado,
   setPermisosFormulariosCache,
+  setAdminPermisosConfigCache,
 } from './utils/roles';
 
 function combinarMaestroLista(
@@ -172,6 +175,12 @@ export default function App() {
     setPermisosFormulariosCache(inicial);
     return inicial;
   });
+  const [adminPermisosConfig, setAdminPermisosConfig] = useState<AdminPermisosConfig>(() => {
+    const inicial = getAdminPermisosConfigLocalCache();
+    setAdminPermisosConfigCache(inicial);
+    return inicial;
+  });
+  const [permisosSincronizados, setPermisosSincronizados] = useState<boolean>(false);
   const [permisosSheetsSupported, setPermisosSheetsSupported] = useState<boolean>(false);
   const [permisosNeedsAppsScriptUpdate, setPermisosNeedsAppsScriptUpdate] = useState<boolean>(false);
 
@@ -187,8 +196,8 @@ export default function App() {
   const [bloqueosSheetsSupported, setBloqueosSheetsSupported] = useState<boolean>(false);
   const [bloqueosNeedsAppsScriptUpdate, setBloqueosNeedsAppsScriptUpdate] = useState<boolean>(false);
 
-  const esAdminSistema = esAdministradorSistema(sesion);
-  const puedeVerMaestro = puedeVerHojaMaestro(sesion);
+  const esAdminSistema = esAdministradorSistema(sesion, adminPermisosConfig);
+  const puedeVerMaestro = puedeVerHojaMaestro(sesion, adminPermisosConfig);
   const puedeVerPersonal = puedeVerSolicitudPersonal(sesion, permisosFormularios);
   const puedeVerResumen = puedeVerResumenSolicitud(sesion, permisosFormularios);
   const puedeVerIntExt = puedeVerSolicitudIntExt(sesion, permisosFormularios);
@@ -323,6 +332,11 @@ export default function App() {
             if (!cancelado && permRes?.permisos) {
               setPermisosFormulariosCache(permRes.permisos);
               setPermisosFormularios(permRes.permisos);
+              if (permRes.adminConfig) {
+                setAdminPermisosConfigCache(permRes.adminConfig);
+                setAdminPermisosConfig(permRes.adminConfig);
+              }
+              setPermisosSincronizados(true);
               setPermisosSheetsSupported(!!permRes.sheetsSupported);
               setPermisosNeedsAppsScriptUpdate(!!permRes.needsAppsScriptUpdate);
             }
@@ -1224,7 +1238,8 @@ export default function App() {
   };
 
   const handleGuardarPermisos = async (
-    nuevosPermisos: PermisosFormulariosMap
+    nuevosPermisos: PermisosFormulariosMap,
+    nuevoAdminConfig?: AdminPermisosConfig
   ): Promise<{
     success: boolean;
     error?: string;
@@ -1237,12 +1252,16 @@ export default function App() {
     try {
       const res = await savePermisosFormulariosApi({
         permisos: nuevosPermisos,
+        ...(nuevoAdminConfig ? { adminConfig: nuevoAdminConfig } : {}),
         usuarioCodigo: sesion.codigo,
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre,
       });
       setPermisosFormulariosCache(res.permisos);
       setPermisosFormularios(res.permisos);
+      setAdminPermisosConfigCache(res.adminConfig);
+      setAdminPermisosConfig(res.adminConfig);
+      setPermisosSincronizados(true);
       setPermisosNeedsAppsScriptUpdate(res.pendingAppsScriptUpdate);
       setPermisosSheetsSupported(!res.pendingAppsScriptUpdate);
       mostrarToast(
@@ -1278,6 +1297,8 @@ export default function App() {
       });
       setPermisosFormulariosCache(res.permisos);
       setPermisosFormularios(res.permisos);
+      setAdminPermisosConfigCache(res.adminConfig);
+      setAdminPermisosConfig(res.adminConfig);
       setPermisosNeedsAppsScriptUpdate(res.pendingAppsScriptUpdate);
       setPermisosSheetsSupported(!res.pendingAppsScriptUpdate);
       mostrarToast('Permisos restaurados a su configuración por defecto');
@@ -1289,6 +1310,20 @@ export default function App() {
       };
     }
   };
+
+  const handleRefrescarPermisosIngreso = React.useCallback(async (): Promise<AdminPermisosConfig> => {
+    const permRes = await fetchPermisosFormulariosApi();
+    if (permRes?.permisos) {
+      setPermisosFormulariosCache(permRes.permisos);
+      setPermisosFormularios(permRes.permisos);
+    }
+    if (permRes?.adminConfig) {
+      setAdminPermisosConfigCache(permRes.adminConfig);
+      setAdminPermisosConfig(permRes.adminConfig);
+    }
+    setPermisosSincronizados(true);
+    return permRes.adminConfig;
+  }, []);
 
   const handleGuardarCorreosAutorizados = async (
     nuevosCorreos: CorreosAutorizadosMap
@@ -1609,10 +1644,13 @@ export default function App() {
           {!sesion ? (
             <LoginCodigo
               maestro={maestro}
+              adminConfig={adminPermisosConfig}
+              permisosSincronizados={permisosSincronizados}
               cargando={maestro.length === 0}
               sincronizando={sincronizandoMaestroInicial}
               maestroSincronizado={maestroSincronizadoDrive}
               onRefrescarMaestro={sincronizarMaestroPrioritario}
+              onRefrescarPermisos={handleRefrescarPermisosIngreso}
               onIngresar={(t) => {
                 setSesion(t);
                 setMenuMovilAbierto(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
@@ -1743,6 +1781,7 @@ export default function App() {
                   sesion={sesion}
                   maestro={maestro}
                   permisos={permisosFormularios}
+                  adminConfig={adminPermisosConfig}
                   sheetsSupported={permisosSheetsSupported}
                   needsAppsScriptUpdate={permisosNeedsAppsScriptUpdate}
                   onGuardarPermisos={handleGuardarPermisos}

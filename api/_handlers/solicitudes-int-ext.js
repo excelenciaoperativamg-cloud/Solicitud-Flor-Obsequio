@@ -2,9 +2,9 @@ import {
   getSolicitudesIntExtStorage,
   saveSolicitudesIntExtStorage,
   getDriveConfigStorage,
-  getMaestroStorage,
   callAppsScript,
   verificarAutorizacionEditorEstado,
+  verificarEsAdministradorServer,
 } from '../_lib/storage.js';
 import {
   resolverCorreosFijosForm,
@@ -41,30 +41,7 @@ function normalizarTextoComp(raw) {
     .trim();
 }
 
-function esCargoAdministrador(cargoRaw) {
-  const cargo = normalizarTextoComp(cargoRaw);
-  if (!cargo) return false;
-  if (cargo.includes('ANALISTA') && cargo.includes('GESTION') && cargo.includes('INFORMACION')) {
-    return true;
-  }
-  return cargo === 'ADMINISTRADOR' || cargo.startsWith('ADMINISTRADOR ');
-}
 
-function verificarEsAdministrador(usuarioCodigo, usuarioCargo) {
-  const cod = String(usuarioCodigo || '').trim().toUpperCase();
-  if (cod) {
-    const maestro = getMaestroStorage();
-    if (Array.isArray(maestro) && maestro.length > 0) {
-      const encontrado = maestro.find(
-        (w) => String(w?.codigo || '').trim().toUpperCase() === cod
-      );
-      if (encontrado) {
-        return esCargoAdministrador(encontrado.cargo);
-      }
-    }
-  }
-  return esCargoAdministrador(usuarioCargo);
-}
 
 function normalizarEstadoGeneral(estadoRaw) {
   const comp = normalizarTextoComp(estadoRaw);
@@ -583,7 +560,7 @@ export default async function handler(req, res) {
 
       const codigoSolicitante = String(body?.usuarioCodigo || itemsInput[0]?.codigo || '').trim();
       const cargoSolicitante = String(body?.usuarioCargo || '').trim();
-      const esAdminAutorizado = verificarEsAdministrador(codigoSolicitante, cargoSolicitante);
+      const esAdminAutorizado = verificarEsAdministradorServer(codigoSolicitante, cargoSolicitante);
 
       if (esDiaDeshabilitadoEspecialesEmpresaBogota() && !esAdminAutorizado) {
         return res.status(403).json({
