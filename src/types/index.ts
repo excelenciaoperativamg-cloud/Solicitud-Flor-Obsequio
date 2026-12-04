@@ -116,6 +116,7 @@ export interface ObsequioVisitante {
   cantidad: number;
   motivo: string;
   nombreVisitante: string;
+  cantidadAcompanantes?: number;
   empresa?: string;
   semana?: string;
   fechaEntrega: string;

@@ -1504,12 +1504,12 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
             </div>
           </div>
 
-          {/* 3. MOTIVO, ENTREGA, CARTA Y NOTIFICACIÓN */}
+          {/* 3. MOTIVO, ENTREGA */}
           <div className="space-y-5">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
               <Calendar className="w-4 h-4 text-[#0a2958]" />
               <h3 className="text-sm font-extrabold text-[#0a2958] uppercase tracking-wider">
-                3. MOTIVO, ENTREGA, CARTA Y NOTIFICACIÓN
+                3. MOTIVO, ENTREGA
               </h3>
             </div>
 
@@ -1660,69 +1660,15 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Correo de confirmación y Estado */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              <div>
-                <label
-                  htmlFor="sc-correo-confirmacion"
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
-                  <span>Correo de confirmación</span>
-                  <span className="text-[#E60000]">*</span>
-                </label>
-                <input
-                  id="sc-correo-confirmacion"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  value={correoConfirmacion}
-                  onChange={(e) => {
-                    setCorreoConfirmacion(e.target.value);
-                    setErrores((prev) => {
-                      const next = { ...prev };
-                      delete next.correoConfirmacion;
-                      return next;
-                    });
-                  }}
-                  placeholder="Ej. micorreo@gmail.com"
-                  className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
-                    errores.correoConfirmacion
-                      ? 'border-rose-400 bg-rose-50/40 text-slate-900'
-                      : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
-                  }`}
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Ingrese un Correo de confirmación para recibir la respuesta de Solicitud.
-                </p>
-                {errores.correoConfirmacion && (
-                  <p className="text-[11px] text-[#E60000] font-semibold mt-1">
-                    {errores.correoConfirmacion}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="sc-estado"
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Estado</span>
-                </label>
-                <input
-                  id="sc-estado"
-                  type="text"
-                  value={ESTADO_INICIAL_SC}
-                  readOnly
-                  tabIndex={-1}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-amber-200 bg-amber-50/70 font-extrabold text-amber-800 outline-hidden"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Toda solicitud registrada inicia en estado <strong>{ESTADO_INICIAL_SC}</strong>.
-                </p>
-              </div>
+          {/* 4. CARTA Y NOTIFICACIÓN */}
+          <div className="space-y-5">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+              <FileImage className="w-4 h-4 text-[#0a2958]" />
+              <h3 className="text-sm font-extrabold text-[#0a2958] uppercase tracking-wider">
+                4. CARTA Y NOTIFICACIÓN
+              </h3>
             </div>
 
             {/* Foto Carta + Modelo de carta descargable */}
@@ -1853,6 +1799,70 @@ export const SolicitudComunidadForm: React.FC<SolicitudComunidadFormProps> = ({
               {errores.fotoCarta && (
                 <p className="text-[11px] text-[#E60000] font-semibold">{errores.fotoCarta}</p>
               )}
+            </div>
+
+            {/* Correo de confirmación y Estado */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <div>
+                <label
+                  htmlFor="sc-correo-confirmacion"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#0a2958]" />
+                  <span>Correo de confirmación</span>
+                  <span className="text-[#E60000]">*</span>
+                </label>
+                <input
+                  id="sc-correo-confirmacion"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={correoConfirmacion}
+                  onChange={(e) => {
+                    setCorreoConfirmacion(e.target.value);
+                    setErrores((prev) => {
+                      const next = { ...prev };
+                      delete next.correoConfirmacion;
+                      return next;
+                    });
+                  }}
+                  placeholder="Ej. micorreo@gmail.com"
+                  className={`w-full px-3.5 py-2.5 text-xs rounded-xl border font-semibold outline-hidden ${
+                    errores.correoConfirmacion
+                      ? 'border-rose-400 bg-rose-50/40 text-slate-900'
+                      : 'border-slate-300 focus:border-[#0a2958] text-slate-800'
+                  }`}
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Ingrese un Correo de confirmación para recibir la respuesta de Solicitud.
+                </p>
+                {errores.correoConfirmacion && (
+                  <p className="text-[11px] text-[#E60000] font-semibold mt-1">
+                    {errores.correoConfirmacion}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sc-estado"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Estado</span>
+                </label>
+                <input
+                  id="sc-estado"
+                  type="text"
+                  value={ESTADO_INICIAL_SC}
+                  readOnly
+                  tabIndex={-1}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-amber-200 bg-amber-50/70 font-extrabold text-amber-800 outline-hidden"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Toda solicitud registrada inicia en estado <strong>{ESTADO_INICIAL_SC}</strong>.
+                </p>
+              </div>
             </div>
 
             {/* Notificado */}

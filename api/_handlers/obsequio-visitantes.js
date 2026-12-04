@@ -119,6 +119,7 @@ function normalizarObsequioVisitante(s) {
       : !estadoCanon && legacyEstado
       ? legacyEstado
       : 'Registrada';
+  const cantAcompNum = Math.max(0, Math.floor(Number(s?.cantidadAcompanantes) || 0));
   return {
     id: String(s?.id || '').trim(),
     fechaSolicitud: String(s?.fechaSolicitud || s?.fecha || '').trim(),
@@ -129,6 +130,7 @@ function normalizarObsequioVisitante(s) {
     cantidad: cantidadNum && !Number.isNaN(cantidadNum) && cantidadNum > 0 ? cantidadNum : 1,
     motivo: String(s?.motivo || MOTIVO_FIJO_OV).trim() || MOTIVO_FIJO_OV,
     nombreVisitante: String(s?.nombreVisitante || '').trim(),
+    cantidadAcompanantes: cantAcompNum,
     empresa: String(s?.empresa || '').trim(),
     semana: semanaStr,
     fechaEntrega: String(s?.fechaEntrega || '').trim(),
@@ -394,6 +396,12 @@ export default async function handler(req, res) {
           .toUpperCase();
         const visitanteItem = String(item?.nombreVisitante || '').trim();
         const empresaItem = String(item?.empresa || '').trim();
+        const cantItemNum = Math.floor(Number(item?.cantidad) || 0);
+        const rawAcomp = item?.cantidadAcompanantes;
+        const cantAcompItem =
+          rawAcomp === undefined || rawAcomp === null || rawAcomp === ''
+            ? 0
+            : Math.floor(Number(rawAcomp));
         const fechaSolItem = String(item?.fechaSolicitud || '').trim() || getTodayStr();
         const fechaEntItem = String(item?.fechaEntrega || '').trim();
         const horaEntItem = normalizarHoraEntrega(item?.horaEntrega);
@@ -406,11 +414,29 @@ export default async function handler(req, res) {
           !visitanteItem ||
           !empresaItem ||
           !fechaEntItem ||
-          !horaEntItem
+          !horaEntItem ||
+          cantItemNum < 1
         ) {
           return res.status(400).json({
             success: false,
             error: 'Faltan campos obligatorios para registrar en Obsequio Visitantes.',
+          });
+        }
+        if (Number.isNaN(cantAcompItem) || cantAcompItem < 0 || cantAcompItem === 1) {
+          return res.status(400).json({
+            success: false,
+            error:
+              cantAcompItem === 1
+                ? 'Cuando asisten más personas a la visita, Cantidad Acompañantes debe ser mínimo 2 (total de personas en la visita).'
+                : 'La Cantidad Acompañantes no es válida.',
+          });
+        }
+        const personasVisita = cantAcompItem >= 2 ? cantAcompItem : 1;
+        const maxRamosVisita = personasVisita * 2;
+        if (cantItemNum > maxRamosVisita) {
+          return res.status(400).json({
+            success: false,
+            error: `La cantidad máxima permitida es de 2 ramos por persona (${maxRamosVisita} ramos para ${personasVisita} ${personasVisita === 1 ? 'persona' : 'personas'}).`,
           });
         }
         const permitidos = PRODUCTOS_POR_SEDE[sedeItem];
@@ -504,6 +530,7 @@ export default async function handler(req, res) {
 
       for (const item of itemsInput) {
         const cantidadNum = Math.max(1, Math.floor(Number(item.cantidad) || 1));
+        const cantAcompNum = Math.max(0, Math.floor(Number(item.cantidadAcompanantes) || 0));
         const idFinal = generarIdObsequioVisitanteUnico(existentesAcumulados, item.id);
         const notificadoFinal =
           rawCorreo || String(item.notificado || 'Registrada').trim() || 'Registrada';
@@ -521,6 +548,7 @@ export default async function handler(req, res) {
           cantidad: cantidadNum,
           motivo: MOTIVO_FIJO_OV,
           nombreVisitante: String(item.nombreVisitante).trim(),
+          cantidadAcompanantes: cantAcompNum,
           empresa: String(item.empresa).trim(),
           semana: String(item.semana || '').match(/(\d+)/)?.[1] || String(item.semana || '').trim(),
           fechaEntrega: String(item.fechaEntrega).trim(),

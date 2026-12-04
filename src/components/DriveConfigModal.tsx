@@ -604,6 +604,8 @@ function leerObsequioVisitantes(ss) {
     var cantidadRaw = cel(["CANTIDAD"], ["CANTIDAD"]);
     var cantidadNum = Number(cantidadRaw);
     if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+    var cantAcompRaw = cel(["CANTIDAD ACOMPAÑANTES", "CANTIDAD ACOMPANANTES", "ACOMPAÑANTES", "ACOMPANANTES"], ["ACOMPAÑANT", "ACOMPANANT"]);
+    var cantAcompNum = Math.max(0, Math.floor(Number(cantAcompRaw) || 0));
     var rawEstadoColOv = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
     var rawNotifColOv = String(cel(["NOTIFICADO"], ["NOTIFICAD"]) || "").trim();
     var estadoCanonOv = normalizarEstadoSolicitudGeneral_(rawEstadoColOv, "");
@@ -621,6 +623,7 @@ function leerObsequioVisitantes(ss) {
       cantidad: cantidadNum,
       motivo: String(cel(["MOTIVO"], ["MOTIVO"]) || "Visitante"),
       nombreVisitante: String(cel(["NOMBRE VISITANTE", "VISITANTE"], ["NOMBRE VISITANTE", "VISITANTE"]) || ""),
+      cantidadAcompanantes: cantAcompNum,
       empresa: String(cel(["EMPRESA", "EMPRESA VISITANTE"], ["EMPRESA"]) || ""),
       semana: String(cel(["SEMANA"], ["SEMANA"]) || ""),
       fechaEntrega: String(fechaEntrega || ""),
@@ -1588,6 +1591,8 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items, cc
   var notificadoTexto = String(primera.notificado || emailDisplay).trim();
   var motivoTexto = String(primera.motivo || "Visitante").trim();
   var visitanteTexto = String(primera.nombreVisitante || "").trim();
+  var cantAcompNumMail = Math.max(0, Math.floor(Number(primera.cantidadAcompanantes) || 0));
+  var cantAcompTexto = cantAcompNumMail >= 2 ? (cantAcompNumMail + " personas") : "Solo 1 persona";
   var empresaTexto = String(primera.empresa || "").trim();
 
   var inlineImagesObj = {};
@@ -1616,6 +1621,7 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items, cc
     "Fecha de Solicitud: " + String(primera.fechaSolicitud || "") + "\\n" +
     "Registrado por: " + String(primera.nombre || "") + " (" + String(primera.codigo || "") + ")\\n" +
     "Nombre Visitante: " + visitanteTexto + "\\n" +
+    "Cantidad Acompañantes: " + cantAcompTexto + "\\n" +
     "Empresa: " + (empresaTexto || "—") + "\\n" +
     "Sede: " + String(primera.sede || "") + "\\n" +
     "Motivo: " + motivoTexto + "\\n" +
@@ -1693,6 +1699,10 @@ function enviarCorreoNotificacionObsequioVisitantes(ss, correoDestino, items, cc
                 "<tr>" +
                   "<td style=\\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\\">Nombre Visitante</td>" +
                   "<td style=\\"padding:7px 0;font-weight:800;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\\">" + escapeHtml(visitanteTexto || "—") + "</td>" +
+                "</tr>" +
+                "<tr>" +
+                  "<td style=\\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\\">Cantidad Acompañantes</td>" +
+                  "<td style=\\"padding:7px 0;font-weight:700;color:#0a2958;border-bottom:1px solid #f1f5f9;text-align:right;\\">" + escapeHtml(cantAcompTexto) + "</td>" +
                 "</tr>" +
                 "<tr>" +
                   "<td style=\\"padding:7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;\\">Empresa</td>" +
@@ -2502,13 +2512,13 @@ function escribirSolicitudComunidad(sheet, data) {
 
 /**
  * Escribe una fila en la hoja Obsequio Visitantes:
- * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Empresa | Semana | Fecha Entrega | Hora Entrega | Observación | Estado | Notificado
+ * Id | Fecha Solicitud | Código | Nombre | Sede | Producto | Cantidad | Motivo | Nombre Visitante | Cantidad Acompañantes | Empresa | Semana | Fecha Entrega | Hora Entrega | Observación | Estado | Notificado
  */
 function escribirObsequioVisitante(sheet, data) {
   var headers = sheet.getLastRow() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
   var headersDefault = [
     "Id", "Fecha Solicitud", "Código", "Nombre", "Sede",
-    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Empresa", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Estado", "Notificado"
+    "Producto", "Cantidad", "Motivo", "Nombre Visitante", "Cantidad Acompañantes", "Empresa", "Semana", "Fecha Entrega", "Hora Entrega", "Observación", "Estado", "Notificado"
   ];
   if (!headers.length || !headers[0]) {
     headers = headersDefault;
@@ -2516,15 +2526,37 @@ function escribirObsequioVisitante(sheet, data) {
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#0a2958").setFontColor("#ffffff");
   } else {
     var tieneColEmpresa = false;
+    var tieneColAcomp = false;
     var idxVisitanteCol = -1;
     var tieneColHora = false;
     var idxFechaEntregaCol = -1;
     for (var hc = 0; hc < headers.length; hc++) {
       var hUpper = String(headers[hc] || "").toUpperCase();
       if (hUpper.indexOf("EMPRESA") !== -1) tieneColEmpresa = true;
+      if (hUpper.indexOf("ACOMPAÑANT") !== -1 || hUpper.indexOf("ACOMPANANT") !== -1) tieneColAcomp = true;
       if (hUpper.indexOf("VISITANTE") !== -1) idxVisitanteCol = hc;
       if (hUpper.indexOf("HORA") !== -1) tieneColHora = true;
       if (hUpper.indexOf("ENTREGA") !== -1 && hUpper.indexOf("HORA") === -1) idxFechaEntregaCol = hc;
+    }
+    if (!tieneColAcomp) {
+      if (idxVisitanteCol >= 0) {
+        sheet.insertColumnAfter(idxVisitanteCol + 1);
+        sheet.getRange(1, idxVisitanteCol + 2)
+          .setValue("Cantidad Acompañantes")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.splice(idxVisitanteCol + 1, 0, "Cantidad Acompañantes");
+        if (idxFechaEntregaCol > idxVisitanteCol) idxFechaEntregaCol += 1;
+        idxVisitanteCol += 1;
+      } else {
+        sheet.getRange(1, headers.length + 1)
+          .setValue("Cantidad Acompañantes")
+          .setFontWeight("bold")
+          .setBackground("#0a2958")
+          .setFontColor("#ffffff");
+        headers.push("Cantidad Acompañantes");
+      }
     }
     if (!tieneColEmpresa) {
       if (idxVisitanteCol >= 0) {
@@ -2568,6 +2600,7 @@ function escribirObsequioVisitante(sheet, data) {
 
   var cantidadNum = Number(data.cantidad);
   if (!cantidadNum || isNaN(cantidadNum)) cantidadNum = 1;
+  var cantAcompNum = Math.max(0, Math.floor(Number(data.cantidadAcompanantes) || 0));
 
   function valorParaHeader(headerRaw) {
     var h = String(headerRaw || "").toUpperCase().replace(/\\s+/g, " ").trim();
@@ -2576,6 +2609,7 @@ function escribirObsequioVisitante(sheet, data) {
     if (h === "FECHA ENTREGA" || (h.indexOf("ENTREGA") !== -1 && h.indexOf("HORA") === -1)) return data.fechaEntrega || "";
     if (h.indexOf("SOLICITUD") !== -1 || h === "FECHA") return data.fechaSolicitud || "";
     if (h.indexOf("CÓDIGO") !== -1 || h.indexOf("CODIGO") !== -1) return data.codigo || "";
+    if (h.indexOf("ACOMPAÑANT") !== -1 || h.indexOf("ACOMPANANT") !== -1) return cantAcompNum;
     if (h.indexOf("EMPRESA") !== -1) return data.empresa || "";
     if (h.indexOf("VISITANTE") !== -1) return data.nombreVisitante || "";
     if (h.indexOf("NOMBRE") !== -1) return data.nombre || "";

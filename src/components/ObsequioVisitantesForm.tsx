@@ -20,6 +20,7 @@ import {
   Plus,
   Building2,
   Clock,
+  Users,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import * as XLSX from 'xlsx';
@@ -196,6 +197,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
   );
 
   const [nombreVisitante, setNombreVisitante] = useState('');
+  const [hayMasPersonas, setHayMasPersonas] = useState(false);
+  const [cantidadAcompanantes, setCantidadAcompanantes] = useState('');
   const [empresasPersonalizadas, setEmpresasPersonalizadas] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_EMPRESAS_OV_KEY);
@@ -299,6 +302,14 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
 
   // productosSeleccionadosOrdenados calculado arriba junto con destinosPorProducto
 
+  const personasVisita = useMemo(() => {
+    if (!hayMasPersonas) return 1;
+    const n = Math.floor(Number(cantidadAcompanantes) || 0);
+    return n >= 2 ? n : 1;
+  }, [hayMasPersonas, cantidadAcompanantes]);
+
+  const maxRamosPermitidos = personasVisita * 2;
+
   const totalRamosSeleccionados = useMemo(() => {
     return productosSeleccionadosOrdenados.reduce((acc, prod) => {
       const n = Number(productosCantidades[prod]);
@@ -381,6 +392,16 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       errs.nombreVisitante = 'Digite el nombre del visitante.';
     }
 
+    const cantAcompNum = Math.floor(Number(cantidadAcompanantes) || 0);
+    if (hayMasPersonas) {
+      if (!cantidadAcompanantes.trim() || Number.isNaN(cantAcompNum) || cantAcompNum < 2) {
+        errs.cantidadAcompanantes =
+          'Ingrese la cantidad total de personas de la visita (mínimo 2).';
+      }
+    }
+    const personasValidas = hayMasPersonas && cantAcompNum >= 2 ? cantAcompNum : 1;
+    const maxRamosVal = personasValidas * 2;
+
     if (!empresaFinal) {
       errs.empresa = 'Seleccione o agregue la empresa del visitante.';
     }
@@ -396,6 +417,11 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       if (!productosCantidades[prod] || Number.isNaN(cantNum) || cantNum < 1) {
         errs[`cant_${prod}`] = `Ingrese una cantidad válida (mínimo 1) para ${prod}.`;
         errs.cantidad = 'Revise la cantidad ingresada para el producto.';
+      } else if (cantNum > maxRamosVal) {
+        errs[`cant_${prod}`] = `Máximo 2 ramos por persona (${maxRamosVal} ramos para ${personasValidas} ${
+          personasValidas === 1 ? 'persona' : 'personas'
+        }).`;
+        errs.cantidad = `La cantidad supera el máximo permitido de ${maxRamosVal} ramos (2 por persona).`;
       }
     }
 
@@ -443,6 +469,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     setAhoraCorte(ahoraReset);
     const { fechaMinima: fechaMinimaReset } = obtenerFechaMinimaOV(ahoraReset);
     setNombreVisitante('');
+    setHayMasPersonas(false);
+    setCantidadAcompanantes('');
     setEmpresaSeleccionada('GHT');
     setMostrandoInputEmpresa(false);
     setNuevaEmpresaInput('');
@@ -475,6 +503,9 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
         : parsearListaCorreos(correoNotificacion).normalizado;
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
+      const cantAcompFinal = hayMasPersonas
+        ? Math.max(2, Math.floor(Number(cantidadAcompanantes) || 2))
+        : 0;
 
       const listaSolicitudes: ObsequioVisitante[] = productosSeleccionadosOrdenados
         .slice(0, 1)
@@ -488,6 +519,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
           cantidad: Math.max(1, Math.floor(Number(productosCantidades[prod]) || 1)),
           motivo: MOTIVO_FIJO_OV,
           nombreVisitante: nombreVisitante.trim(),
+          cantidadAcompanantes: cantAcompFinal,
           empresa: empresaFinal,
           semana: semanaStr,
           fechaEntrega,
@@ -629,6 +661,8 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       Cantidad: s.cantidad,
       Motivo: s.motivo || MOTIVO_FIJO_OV,
       'Nombre Visitante': s.nombreVisitante,
+      'Cantidad Acompañantes':
+        s.cantidadAcompanantes && s.cantidadAcompanantes > 0 ? s.cantidadAcompanantes : 0,
       Empresa: s.empresa || '',
       Semana: s.semana,
       'Fecha Entrega': s.fechaEntrega,
@@ -781,6 +815,14 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <span className="text-slate-500">Nombre Visitante:</span>
                 <span className="font-bold text-[#0a2958] text-right">
                   {primeraExitosa.nombreVisitante}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Cantidad Acompañantes:</span>
+                <span className="font-bold text-[#0a2958] text-right">
+                  {primeraExitosa.cantidadAcompanantes && primeraExitosa.cantidadAcompanantes >= 2
+                    ? `${primeraExitosa.cantidadAcompanantes} personas`
+                    : 'Solo 1 persona'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -1048,6 +1090,120 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               </div>
 
               <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#0a2958]" />
+                  <span>¿La visita incluye más de una persona?</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHayMasPersonas(false);
+                      setCantidadAcompanantes('');
+                      setErrores((prev) => {
+                        const next = { ...prev };
+                        delete next.cantidadAcompanantes;
+                        delete next.cantidad;
+                        for (const k of Object.keys(next)) {
+                          if (k.startsWith('cant_')) delete next[k];
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      !hayMasPersonas
+                        ? 'bg-[#0a2958] border-[#0a2958] text-white shadow-2xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-[#0a2958]/40'
+                    }`}
+                  >
+                    No, solo 1 persona
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHayMasPersonas(true);
+                      setErrores((prev) => {
+                        const next = { ...prev };
+                        delete next.cantidadAcompanantes;
+                        delete next.cantidad;
+                        for (const k of Object.keys(next)) {
+                          if (k.startsWith('cant_')) delete next[k];
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      hayMasPersonas
+                        ? 'bg-[#0a2958] border-[#0a2958] text-white shadow-2xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-[#0a2958]/40'
+                    }`}
+                  >
+                    Sí, vienen más personas
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Máximo 2 ramos por persona ({personasVisita}{' '}
+                  {personasVisita === 1 ? 'persona' : 'personas'} = máx. {maxRamosPermitidos} ramos).
+                </p>
+              </div>
+
+              {hayMasPersonas && (
+                <div className="sm:col-span-2 rounded-2xl border border-[#0a2958]/20 bg-slate-50/80 p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="input-cantidad-acompanantes-ov"
+                      className="text-xs font-bold text-[#0a2958] flex items-center gap-1.5"
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#0a2958]" />
+                      <span>
+                        Cantidad Acompañantes <span className="text-[#E60000]">*</span>
+                      </span>
+                    </label>
+                    <span className="text-[11px] font-bold text-[#0a2958] bg-white px-2.5 py-0.5 rounded-md border border-slate-200">
+                      {Number(cantidadAcompanantes) >= 2
+                        ? `${personasVisita} personas · Máx. ${maxRamosPermitidos} ramos`
+                        : 'Mínimo 2 personas'}
+                    </span>
+                  </div>
+                  <input
+                    id="input-cantidad-acompanantes-ov"
+                    type="number"
+                    min={2}
+                    step={1}
+                    inputMode="numeric"
+                    value={cantidadAcompanantes}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setCantidadAcompanantes(val);
+                      setErrores((prev) => {
+                        const next = { ...prev };
+                        delete next.cantidadAcompanantes;
+                        delete next.cantidad;
+                        for (const k of Object.keys(next)) {
+                          if (k.startsWith('cant_')) delete next[k];
+                        }
+                        return next;
+                      });
+                    }}
+                    placeholder="Ej. 2"
+                    className={`w-full sm:max-w-xs px-3.5 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold text-[#0a2958] focus:outline-none focus:ring-2 ${
+                      errores.cantidadAcompanantes
+                        ? 'border-[#E60000] focus:ring-red-100'
+                        : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
+                    }`}
+                  />
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Agregue la cantidad de personas que conforman la visita y les va a solicitar ramo, máximo 2 ramos por persona.
+                  </p>
+                  {errores.cantidadAcompanantes && (
+                    <p className="text-[11px] text-[#E60000] font-semibold">
+                      {errores.cantidadAcompanantes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div>
                 <label
                   htmlFor="select-empresa-ov"
                   className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5"
@@ -1168,7 +1324,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <label className="block text-xs font-bold text-slate-700">
                   Producto y Cantidad <span className="text-[#E60000]">*</span>{' '}
                   <span className="text-[11px] font-normal text-slate-400">
-                    (Seleccione un solo producto e ingrese la cantidad)
+                    (Seleccione un solo producto · Máx. {maxRamosPermitidos} ramos)
                   </span>
                 </label>
                 {productosSeleccionadosOrdenados.length > 0 && (
@@ -1223,13 +1379,14 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                           <input
                             type="number"
                             min={1}
+                            max={maxRamosPermitidos}
                             step={1}
                             inputMode="numeric"
                             value={cantValor}
                             onChange={(e) =>
                               cambiarCantidadProducto(prod, e.target.value)
                             }
-                            placeholder="Ej. 5"
+                            placeholder={`Máx. ${maxRamosPermitidos}`}
                             className={`w-full px-3 py-2 rounded-lg border text-xs font-mono font-bold text-[#0a2958] bg-white focus:outline-none focus:ring-2 ${
                               errorCant
                                 ? 'border-[#E60000] focus:ring-red-100'
@@ -1620,6 +1777,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <th className="py-3 px-3.5 whitespace-nowrap">Código</th>
                 <th className="py-3 px-3.5">Nombre</th>
                 <th className="py-3 px-3.5">Nombre Visitante</th>
+                <th className="py-3 px-3.5 text-center whitespace-nowrap">Cant. Acompañantes</th>
                 <th className="py-3 px-3.5">Empresa</th>
                 <th className="py-3 px-3.5">Producto</th>
                 <th className="py-3 px-3.5 text-right">Cant.</th>
@@ -1635,7 +1793,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
             <tbody className="divide-y divide-slate-100">
               {solicitudesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={16} className="py-10 text-center text-slate-400 text-xs">
                     No hay registros en Obsequio Visitantes que coincidan con los filtros.
                   </td>
                 </tr>
@@ -1659,6 +1817,9 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                       </td>
                       <td className="py-2.5 px-3.5 font-bold text-[#0a2958] max-w-[160px] truncate" title={s.nombreVisitante}>
                         {s.nombreVisitante}
+                      </td>
+                      <td className="py-2.5 px-3.5 text-center font-mono font-bold text-[#0a2958] whitespace-nowrap">
+                        {s.cantidadAcompanantes && s.cantidadAcompanantes > 0 ? s.cantidadAcompanantes : '—'}
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-700 max-w-[140px] truncate" title={s.empresa || ''}>
                         {s.empresa || '—'}

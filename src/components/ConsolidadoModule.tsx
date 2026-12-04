@@ -364,6 +364,9 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       const prodNorm = normalizarProductoConsolidado(r.producto);
       const detalleVisitante = [
         r.nombreVisitante ? `Visitante: ${r.nombreVisitante}` : '',
+        typeof r.cantidadAcompanantes === 'number' && r.cantidadAcompanantes > 0
+          ? `Personas visita: ${r.cantidadAcompanantes}`
+          : '',
         r.empresa ? `Empresa: ${r.empresa}` : '',
       ]
         .filter(Boolean)
@@ -386,7 +389,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         productoNorm: prodNorm,
         cantidad: Math.max(0, Number(r.cantidad) || 0),
         cantidadAprobada: undefined,
-        motivo: r.motivo || '—',
+        motivo: r.motivo || 'Visitante',
         observacion: r.observacion || '',
         estado: normalizarEstadoConsolidado(r.estado),
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
@@ -1332,6 +1335,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Solicitante / Detalle</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Producto</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant.</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Motivo</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Entrega</th>
                   <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Cant. Aprobada</th>
                   <th className="py-2.5 px-3.5 whitespace-nowrap">Estado</th>
@@ -1379,6 +1383,13 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
 
                     <td className="py-2.5 px-3.5 whitespace-nowrap text-right font-mono tabular-nums font-extrabold text-[#0a2958]">
                       {item.cantidad}
+                    </td>
+
+                    <td
+                      className="py-2.5 px-3.5 max-w-[180px] text-slate-700 font-semibold truncate"
+                      title={item.motivo}
+                    >
+                      {item.motivo || '—'}
                     </td>
 
                     <td className="py-2.5 px-3.5 whitespace-nowrap">
