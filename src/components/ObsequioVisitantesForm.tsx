@@ -71,7 +71,9 @@ interface ObsequioVisitantesFormProps {
 
 const EMPRESAS_BASE_OV = ['GHT'] as const;
 const STORAGE_EMPRESAS_OV_KEY = 'sfo_empresas_obsequio_visitantes_custom';
-const PRODUCTOS_OV = ['Rosa', 'Alstroemeria', 'Clavel', 'Gypso'] as const;
+const PRODUCTOS_OV = ['Rosa', 'Bouquet', 'Alstroemeria', 'Clavel', 'Gypso'] as const;
+const ROSA_OPCIONES_OV = ['Rosa', 'Bouquet'] as const;
+const PRODUCTOS_RESTO_OV = ['Alstroemeria', 'Clavel', 'Gypso'] as const;
 const MOTIVO_FIJO_OV = 'Visitante';
 const ESTADO_INICIAL_OV: EstadoSolicitudGeneral = 'Pendiente Aprobación';
 const EMAIL_ITEM_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -378,6 +380,58 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
     });
   };
 
+  const rosaGrupoActivo =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa') ||
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet');
+
+  const rosaOpcionSeleccionada: 'Rosa' | 'Bouquet' | null =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet')
+      ? 'Bouquet'
+      : Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa')
+      ? 'Rosa'
+      : null;
+
+  const toggleRosaGrupo = () => {
+    setProductosCantidades((prev): Record<string, string> => {
+      if (
+        Object.prototype.hasOwnProperty.call(prev, 'Rosa') ||
+        Object.prototype.hasOwnProperty.call(prev, 'Bouquet')
+      ) {
+        return {};
+      }
+      return { Rosa: '1' };
+    });
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.producto;
+      delete next.cantidad;
+      for (const key of Object.keys(next)) {
+        if (key.startsWith('cant_')) {
+          delete next[key];
+        }
+      }
+      return next;
+    });
+  };
+
+  const seleccionarSubOpcionRosa = (opcion: 'Rosa' | 'Bouquet') => {
+    setProductosCantidades((prev) => {
+      const cantActual = prev['Rosa'] ?? prev['Bouquet'] ?? '1';
+      return { [opcion]: cantActual };
+    });
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.producto;
+      delete next.cantidad;
+      for (const key of Object.keys(next)) {
+        if (key.startsWith('cant_')) {
+          delete next[key];
+        }
+      }
+      return next;
+    });
+  };
+
   const cambiarCantidadProducto = (prod: string, valor: string) => {
     setProductosCantidades((prev) => ({
       ...prev,
@@ -414,7 +468,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
 
     if (productosSeleccionadosOrdenados.length === 0) {
       errs.producto =
-        'Seleccione un producto (Rosa, Alstroemeria, Clavel o Gypso) e ingrese la cantidad.';
+        'Seleccione un producto (Rosa, Bouquet, Alstroemeria, Clavel o Gypso) e ingrese la cantidad.';
     } else if (productosSeleccionadosOrdenados.length > 1) {
       errs.producto = 'Solo se permite seleccionar un producto por solicitud.';
     } else {
@@ -1335,9 +1389,95 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 )}
               </div>
 
-              {/* Rosa, Alstroemeria, Clavel y Gypso */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {PRODUCTOS_OV.map((prod) => {
+              {/* Rosa (con opción Bouquet), Alstroemeria, Clavel y Gypso */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                {/* Tarjeta Rosa con subopción Bouquet */}
+                <div
+                  className={`rounded-xl border transition flex flex-col justify-between ${
+                    rosaGrupoActivo
+                      ? 'border-[#0a2958] bg-[#0a2958]/5 shadow-2xs'
+                      : 'border-slate-200 bg-white hover:border-[#0a2958]/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={toggleRosaGrupo}
+                    className="w-full px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 text-[#0a2958] cursor-pointer"
+                  >
+                    <span>Rosa</span>
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        rosaGrupoActivo
+                          ? 'bg-[#0a2958] border-[#0a2958] text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {rosaGrupoActivo && <Check className="w-3 h-3 stroke-[3]" />}
+                    </span>
+                  </button>
+
+                  {rosaGrupoActivo && rosaOpcionSeleccionada && (
+                    <div className="px-3.5 pb-3 pt-2 border-t border-slate-200/70 space-y-2.5">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                          Opción de Rosa
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {ROSA_OPCIONES_OV.map((subOpc) => {
+                            const subActiva = rosaOpcionSeleccionada === subOpc;
+                            return (
+                              <button
+                                key={subOpc}
+                                type="button"
+                                onClick={() => seleccionarSubOpcionRosa(subOpc)}
+                                aria-pressed={subActiva}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-pointer ${
+                                  subActiva
+                                    ? 'border-[#0a2958] bg-[#0a2958] text-white shadow-2xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0a2958]/40'
+                                }`}
+                              >
+                                <span>{subOpc}</span>
+                                {subActiva && <Check className="w-3 h-3 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          Cantidad ({rosaOpcionSeleccionada}) <span className="text-[#E60000]">*</span>
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={maxRamosPermitidos}
+                          step={1}
+                          inputMode="numeric"
+                          value={productosCantidades[rosaOpcionSeleccionada] ?? ''}
+                          onChange={(e) =>
+                            cambiarCantidadProducto(rosaOpcionSeleccionada, e.target.value)
+                          }
+                          placeholder={`Máx. ${maxRamosPermitidos}`}
+                          className={`w-full px-3 py-2 rounded-lg border text-xs font-mono font-bold text-[#0a2958] bg-white focus:outline-none focus:ring-2 ${
+                            errores[`cant_${rosaOpcionSeleccionada}`]
+                              ? 'border-[#E60000] focus:ring-red-100'
+                              : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
+                          }`}
+                        />
+                        {errores[`cant_${rosaOpcionSeleccionada}`] && (
+                          <p className="text-[10px] text-[#E60000] font-semibold mt-1">
+                            {errores[`cant_${rosaOpcionSeleccionada}`]}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Alstroemeria, Clavel y Gypso */}
+                {PRODUCTOS_RESTO_OV.map((prod) => {
                   const seleccionado = Object.prototype.hasOwnProperty.call(
                     productosCantidades,
                     prod

@@ -13,7 +13,7 @@ import {
   agruparItemsPorCorreoProducto,
 } from './correos-autorizados.js';
 
-const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Clavel', 'Alstroemeria', 'Gypso']);
+const PRODUCTOS_PERMITIDOS_INT_EXT = new Set(['Rosa', 'Bouquet', 'Clavel', 'Alstroemeria', 'Gypso']);
 const ESTADO_INICIAL_GENERAL = 'Pendiente Aprobación';
 const ESTADOS_PERMITIDOS_GENERAL = ['Pendiente Aprobación', 'Aprobado', 'No Aprobado', 'Cancelado'];
 const ENTREGADO_INICIAL_GENERAL = 'En Espera';
@@ -610,7 +610,7 @@ export default async function handler(req, res) {
           return res.status(400).json({
             success: false,
             error:
-              'Producto no permitido en Solicitud Empresa. Seleccione Rosa, Clavel, Alstroemeria o Gypso.',
+              'Producto no permitido en Solicitud Empresa. Seleccione Rosa, Bouquet, Clavel, Alstroemeria o Gypso.',
           });
         }
         const correoConfirmacionVal = String(item.correoConfirmacion || '').trim();

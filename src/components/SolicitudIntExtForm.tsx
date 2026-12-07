@@ -68,7 +68,9 @@ interface SolicitudIntExtFormProps {
   correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
-const PRODUCTOS_INT_EXT = ['Rosa', 'Clavel', 'Alstroemeria', 'Gypso'] as const;
+const PRODUCTOS_INT_EXT = ['Rosa', 'Bouquet', 'Clavel', 'Alstroemeria', 'Gypso'] as const;
+const ROSA_OPCIONES_INT_EXT = ['Rosa', 'Bouquet'] as const;
+const PRODUCTOS_RESTO_INT_EXT = ['Clavel', 'Alstroemeria', 'Gypso'] as const;
 const MOTIVOS_BASE_INT_EXT = [
   'Cumpleaños',
   'Grados',
@@ -464,6 +466,54 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
         return {};
       }
       return { [prod]: '1' };
+    });
+    setErrores((prev) => {
+      const next: Record<string, string> = {};
+      for (const k of Object.keys(prev)) {
+        if (k !== 'producto' && k !== 'cantidad' && !k.startsWith('cant_')) {
+          next[k] = prev[k];
+        }
+      }
+      return next;
+    });
+  };
+
+  const rosaGrupoActivo =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa') ||
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet');
+
+  const rosaOpcionSeleccionada: 'Rosa' | 'Bouquet' | null =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet')
+      ? 'Bouquet'
+      : Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa')
+      ? 'Rosa'
+      : null;
+
+  const toggleRosaGrupo = () => {
+    setProductosCantidades((prev): Record<string, string> => {
+      if (
+        Object.prototype.hasOwnProperty.call(prev, 'Rosa') ||
+        Object.prototype.hasOwnProperty.call(prev, 'Bouquet')
+      ) {
+        return {};
+      }
+      return { Rosa: '1' };
+    });
+    setErrores((prev) => {
+      const next: Record<string, string> = {};
+      for (const k of Object.keys(prev)) {
+        if (k !== 'producto' && k !== 'cantidad' && !k.startsWith('cant_')) {
+          next[k] = prev[k];
+        }
+      }
+      return next;
+    });
+  };
+
+  const seleccionarSubOpcionRosa = (opcion: 'Rosa' | 'Bouquet') => {
+    setProductosCantidades((prev) => {
+      const cantActual = prev['Rosa'] ?? prev['Bouquet'] ?? '1';
+      return { [opcion]: cantActual };
     });
     setErrores((prev) => {
       const next: Record<string, string> = {};
@@ -1200,7 +1250,105 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                 </span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-                {PRODUCTOS_INT_EXT.map((prod) => {
+                {/* Tarjeta Rosa con subopción Bouquet */}
+                <div
+                  className={`rounded-xl border p-3 transition ${
+                    rosaGrupoActivo
+                      ? 'border-[#0a2958] bg-[#0a2958]/[0.04] shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-[#0a2958]/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={toggleRosaGrupo}
+                    aria-pressed={rosaGrupoActivo}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <span
+                      className={`text-xs font-extrabold ${
+                        rosaGrupoActivo ? 'text-[#0a2958]' : 'text-slate-700'
+                      }`}
+                    >
+                      Rosa
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
+                        rosaGrupoActivo
+                          ? 'bg-[#0a2958] border-[#0a2958] text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {rosaGrupoActivo && <Check className="w-3.5 h-3.5" />}
+                    </span>
+                  </button>
+
+                  {rosaGrupoActivo && rosaOpcionSeleccionada && (
+                    <div className="mt-3 pt-2.5 border-t border-slate-200/80 space-y-2.5">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                          Opción de Rosa
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {ROSA_OPCIONES_INT_EXT.map((subOpc) => {
+                            const subActiva = rosaOpcionSeleccionada === subOpc;
+                            return (
+                              <button
+                                key={subOpc}
+                                type="button"
+                                onClick={() => seleccionarSubOpcionRosa(subOpc)}
+                                aria-pressed={subActiva}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-pointer ${
+                                  subActiva
+                                    ? 'border-[#0a2958] bg-[#0a2958] text-white shadow-2xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0a2958]/40'
+                                }`}
+                              >
+                                <span>{subOpc}</span>
+                                {subActiva && <Check className="w-3 h-3 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`cantidad-${rosaOpcionSeleccionada}`}
+                          className="block text-[11px] font-bold text-slate-600 mb-1"
+                        >
+                          Cantidad ({rosaOpcionSeleccionada}) <span className="text-[#E60000]">*</span>
+                        </label>
+                        <input
+                          id={`cantidad-${rosaOpcionSeleccionada}`}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={productosCantidades[rosaOpcionSeleccionada] ?? ''}
+                          onChange={(e) =>
+                            cambiarCantidadProducto(
+                              rosaOpcionSeleccionada,
+                              e.target.value.replace(/\D/g, '')
+                            )
+                          }
+                          placeholder="Ej: 1"
+                          className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono font-bold text-[#0a2958] bg-white outline-hidden ${
+                            errores[`cant_${rosaOpcionSeleccionada}`]
+                              ? 'border-rose-400 bg-rose-50/40'
+                              : 'border-slate-300 focus:border-[#0a2958]'
+                          }`}
+                        />
+                        {errores[`cant_${rosaOpcionSeleccionada}`] && (
+                          <p className="text-[10px] text-[#E60000] font-semibold mt-1">
+                            {errores[`cant_${rosaOpcionSeleccionada}`]}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Clavel, Alstroemeria, Gypso */}
+                {PRODUCTOS_RESTO_INT_EXT.map((prod) => {
                   const activo = Object.prototype.hasOwnProperty.call(
                     productosCantidades,
                     prod
@@ -1544,7 +1692,7 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
                                 <option value="">Seleccione producto…</option>
                                 {PRODUCTOS_INT_EXT.map((prod) => (
                                   <option key={prod} value={prod}>
-                                    {prod}
+                                    {prod === 'Bouquet' ? 'Rosa — Bouquet' : prod}
                                   </option>
                                 ))}
                               </select>
