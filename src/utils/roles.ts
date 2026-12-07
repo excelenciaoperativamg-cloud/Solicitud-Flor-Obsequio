@@ -373,7 +373,7 @@ export function evaluarPermisoFormulario(
   if (esAdministradorSistema(trabajador, adminConfig)) return true;
 
   const codigoTrab = String(trabajador.codigo || '').trim().toUpperCase();
-  if (formKey === 'formulario' && codigoTrab === '1234') return true;
+  if ((formKey === 'formulario' || formKey === 'int-ext') && codigoTrab === '1234') return true;
 
   const mapa = permisosMap || permisosFormulariosCache || DEFAULT_PERMISOS_FORMULARIOS;
   const regla = mapa[formKey] || DEFAULT_PERMISOS_FORMULARIOS[formKey];

@@ -175,7 +175,11 @@ export default async function handler(req, res) {
         if (driveCfg.webhookUrl) {
           try {
             const sheetData = await callAppsScript(driveCfg.webhookUrl);
-            if (sheetData?.supportsReclamoRamo === true) {
+            if (
+              sheetData?.supportsReclamoRamo === true ||
+              sheetData?.supportsBloqueosTemporada === true ||
+              sheetData?.supportsAdminPermisosConfig === true
+            ) {
               const updRes = await callAppsScript(driveCfg.webhookUrl, {
                 action: 'actualizar_reclamo_ramo',
                 id: idTarget,

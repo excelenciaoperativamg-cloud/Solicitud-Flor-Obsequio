@@ -1834,6 +1834,7 @@ function doGet(e) {
     var solicitudesObsequioVisitantes = leerObsequioVisitantes(ss);
     var permisosFormularios = leerPermisosFormularios(ss);
     var correosAutorizados = leerCorreosAutorizados(ss);
+    var bloqueosTemporada = leerBloqueosTemporada(ss);
     var hojaIntExt = buscarHojaPorNombre(ss, ["Especiales Empresa", "Solicitud Empresa"]);
     var hojaEp = buscarHojaPorNombre(ss, ["Especiales Personal", "Solicitud Especial"]);
     var hojaSc = buscarHojaPorNombre(ss, ["Solicitud Comunidad"]);
@@ -1851,6 +1852,7 @@ function doGet(e) {
       solicitudesObsequioVisitantes: solicitudesObsequioVisitantes,
       permisosFormularios: permisosFormularios,
       correosAutorizados: correosAutorizados,
+      bloqueosTemporada: bloqueosTemporada,
       supportsIntExt: true,
       supportsIntExtEstado: true,
       supportsEspecialesPersonal: true,
@@ -1862,10 +1864,12 @@ function doGet(e) {
       supportsPermisosFormularios: true,
       supportsAdminPermisosConfig: true,
       supportsCorreosAutorizados: true,
+      supportsBloqueosTemporada: true,
       supportsCorreosPorProducto: true,
       supportsCopiaGerenciaPorProducto: true,
       supportsEmailNotification: true,
       supportsCantidadAprobadaEstado: true,
+      supportsEntregadoConsolidado: true,
       supportsReclamoRamo: true,
       intExtSheetName: hojaIntExt ? hojaIntExt.getName() : "Solicitud Empresa",
       especialesPersonalSheetName: hojaEp ? hojaEp.getName() : "Solicitud Especial",
@@ -3259,6 +3263,7 @@ function doPost(e) {
         supportsEmailNotification: true,
         supportsCantidadAprobadaEstado: true,
         supportsEntregadoConsolidado: true,
+        supportsReclamoRamo: true,
         intExtSheetName: hojaIntExtPing ? hojaIntExtPing.getName() : "Solicitud Empresa",
         especialesPersonalSheetName: hojaEpPing ? hojaEpPing.getName() : "Solicitud Especial",
         solicitudComunidadSheetName: hojaScPing ? hojaScPing.getName() : "Solicitud Comunidad",

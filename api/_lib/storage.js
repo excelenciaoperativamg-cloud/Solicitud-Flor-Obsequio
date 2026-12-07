@@ -282,10 +282,7 @@ export function saveDriveConfigStorage(data) {
   safeWrite('drive-config.json', data);
 }
 
-export async function callAppsScript(webhookUrl, payload) {
-  const url = (webhookUrl || '').trim();
-  if (!url) throw new Error('No hay URL de Apps Script configurada.');
-
+async function fetchAppsScriptJson(url, payload) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 18000);
   let res;
@@ -317,6 +314,26 @@ export async function callAppsScript(webhookUrl, payload) {
     throw new Error(data.message || data.emailError || 'Google Sheets rechazó la operación');
   }
   return data;
+}
+
+export async function callAppsScript(webhookUrl, payload) {
+  const url = (webhookUrl || '').trim();
+  if (!url) throw new Error('No hay URL de Apps Script configurada.');
+
+  if (payload) {
+    return fetchAppsScriptJson(url, payload);
+  }
+
+  try {
+    const postData = await fetchAppsScriptJson(url, { action: 'listar' });
+    if (postData && typeof postData === 'object' && Array.isArray(postData.workers)) {
+      return postData;
+    }
+  } catch {
+    // Fallback a GET si una implementación antigua no responde al action listar por POST
+  }
+
+  return fetchAppsScriptJson(url, undefined);
 }
 
 function normalizarTextoRolServer(raw) {

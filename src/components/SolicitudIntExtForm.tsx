@@ -203,7 +203,11 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
   const fechaSolicitud = getTodayString();
   const ventanaEmpresa = useMemo(() => getVentanaEspecialesEmpresa(), []);
   const esAdminSistema = useMemo(() => esAdministradorSistema(sesion), [sesion]);
-  const formularioHabilitado = ventanaEmpresa.abierto || esAdminSistema;
+  const esUsuarioPrueba1234 = useMemo(
+    () => String(sesion?.codigo || '').trim().toUpperCase() === '1234',
+    [sesion?.codigo]
+  );
+  const formularioHabilitado = ventanaEmpresa.abierto || esAdminSistema || esUsuarioPrueba1234;
 
   const algunGrupoCorreosConfigurado = useMemo(
     () =>
@@ -1157,11 +1161,13 @@ export const SolicitudIntExtForm: React.FC<SolicitudIntExtFormProps> = ({
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {!ventanaEmpresa.abierto && esAdminSistema && (
+          {!ventanaEmpresa.abierto && (esAdminSistema || esUsuarioPrueba1234) && (
             <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-[#0a2958] text-xs flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-[#0a2958] shrink-0" />
               <p className="font-bold">
-                Acceso de administrador ({ventanaEmpresa.nombreDia}): este formulario está habilitado todos los días para su perfil.
+                {esAdminSistema
+                  ? `Acceso de administrador (${ventanaEmpresa.nombreDia}): este formulario está habilitado todos los días para su perfil.`
+                  : `Acceso habilitado (${ventanaEmpresa.nombreDia}): este formulario está activo todos los días para el usuario 1234.`}
               </p>
             </div>
           )}
