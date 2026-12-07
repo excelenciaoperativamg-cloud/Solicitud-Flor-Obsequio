@@ -137,18 +137,12 @@ export const LoginCodigo: React.FC<LoginCodigoProps> = ({
     <div className="min-h-[70vh] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-lg">
         {/* Banner ilustración Flor de Obsequio */}
-        <div className="relative mb-4 rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+        <div className="mb-4 rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
           <img
             src="/assets/aistudio/login-banner-sm.jpg"
             alt="Flor de Obsequio — equipo MG Poscosecha"
             className="w-full h-auto block"
           />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#061a3a] via-[#0a2958]/92 to-transparent pt-7 pb-3 px-4">
-            <p className="text-sm text-white text-center leading-snug font-medium drop-shadow-xs">
-              Solicitudes solo <strong className="font-bold text-amber-300">lunes y martes</strong>; entrega el{' '}
-              <strong className="font-bold text-amber-300">viernes</strong>. Un ramo por persona cada 15 días.
-            </p>
-          </div>
         </div>
 
         <form
