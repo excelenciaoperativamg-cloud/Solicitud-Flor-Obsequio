@@ -119,7 +119,10 @@ function normalizarIntExt(s) {
     correoConfirmacion: String(s?.correoConfirmacion || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
-    entregado: normalizarEntregadoGeneral(s?.entregado),
+    entregado:
+      estadoVal === 'Cancelado'
+        ? 'Cancelado'
+        : normalizarEntregadoGeneral(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -324,7 +327,10 @@ export default async function handler(req, res) {
           });
         }
 
-        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        let nuevoEntregado = String(body?.entregado ?? '').trim();
+        if (hasEstado && nuevoEstado === 'Cancelado') {
+          nuevoEntregado = 'Cancelado';
+        }
         const hasEntregado = nuevoEntregado !== '';
         if (hasEntregado && !ENTREGADOS_PERMITIDOS_GENERAL.includes(nuevoEntregado)) {
           return res.status(400).json({

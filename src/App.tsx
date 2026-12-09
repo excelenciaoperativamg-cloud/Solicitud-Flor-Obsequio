@@ -673,10 +673,11 @@ export default function App() {
       return { success: false, error: 'No hay sesión activa.' };
     }
     try {
+      const entregadoEfectivo = estado === 'Cancelado' ? 'Cancelado' : entregado;
       const res = await updateEstadoIntExtApi({
         id,
         estado,
-        entregado,
+        entregado: entregadoEfectivo,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -692,7 +693,7 @@ export default function App() {
               ? {
                   ...item,
                   ...(estado ? { estado } : {}),
-                  ...(entregado ? { entregado } : {}),
+                  ...(entregadoEfectivo ? { entregado: entregadoEfectivo } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -830,10 +831,11 @@ export default function App() {
       return { success: false, error: 'No hay sesión activa.' };
     }
     try {
+      const entregadoEfectivo = estado === 'Cancelado' ? 'Cancelado' : entregado;
       const res = await updateEstadoEspecialPersonalApi({
         id,
         estado,
-        entregado,
+        entregado: entregadoEfectivo,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -849,7 +851,7 @@ export default function App() {
               ? {
                   ...item,
                   ...(estado ? { estado } : {}),
-                  ...(entregado ? { entregado } : {}),
+                  ...(entregadoEfectivo ? { entregado: entregadoEfectivo } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -987,10 +989,11 @@ export default function App() {
       return { success: false, error: 'No hay sesión activa.' };
     }
     try {
+      const entregadoEfectivo = estado === 'Cancelado' ? 'Cancelado' : entregado;
       const res = await updateEstadoSolicitudComunidadApi({
         id,
         estado,
-        entregado,
+        entregado: entregadoEfectivo,
         cantidadAprobada,
         notificarCorreo,
         usuarioCodigo: sesion.codigo || '',
@@ -1006,7 +1009,7 @@ export default function App() {
               ? {
                   ...item,
                   ...(estado ? { estado } : {}),
-                  ...(entregado ? { entregado } : {}),
+                  ...(entregadoEfectivo ? { entregado: entregadoEfectivo } : {}),
                   ...(typeof res.cantidadAprobada === 'number'
                     ? { cantidadAprobada: res.cantidadAprobada }
                     : typeof cantidadAprobada === 'number'
@@ -1138,10 +1141,11 @@ export default function App() {
       return { success: false, error: 'No hay sesión activa.' };
     }
     try {
+      const entregadoEfectivo = estado === 'Cancelado' ? 'Cancelado' : entregado;
       const res = await updateEstadoObsequioVisitantesApi({
         id,
         estado,
-        entregado,
+        entregado: entregadoEfectivo,
         usuarioCodigo: sesion.codigo || '',
         usuarioCargo: sesion.cargo || '',
         usuarioNombre: sesion.nombre || '',
@@ -1155,7 +1159,7 @@ export default function App() {
               ? {
                   ...item,
                   ...(estado ? { estado } : {}),
-                  ...(entregado ? { entregado } : {}),
+                  ...(entregadoEfectivo ? { entregado: entregadoEfectivo } : {}),
                 }
               : item
           )

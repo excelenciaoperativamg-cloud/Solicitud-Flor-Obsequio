@@ -128,7 +128,9 @@ function normalizarEspecialPersonal(s) {
     fotoCarta: String(s?.fotoCarta || '').trim(),
     notificado: notificadoVal || CORREO_NOTIFICADO_FIJO_EP,
     estado: estadoVal,
-    entregado: normalizarEntregadoEP(s?.entregado),
+    entregado: esEstadoCancelado(estadoVal)
+      ? 'Cancelado'
+      : normalizarEntregadoEP(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -353,7 +355,10 @@ export default async function handler(req, res) {
           });
         }
 
-        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        let nuevoEntregado = String(body?.entregado ?? '').trim();
+        if (hasEstado && nuevoEstado === 'Cancelado') {
+          nuevoEntregado = 'Cancelado';
+        }
         const hasEntregado = nuevoEntregado !== '';
         if (hasEntregado && !ENTREGADOS_PERMITIDOS_EP.includes(nuevoEntregado)) {
           return res.status(400).json({

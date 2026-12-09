@@ -310,11 +310,13 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
 
   // productosSeleccionadosOrdenados calculado arriba junto con destinosPorProducto
 
-  const personasVisita = useMemo(() => {
-    if (!hayMasPersonas) return 1;
+  const acompanantesNum = useMemo(() => {
+    if (!hayMasPersonas) return 0;
     const n = Math.floor(Number(cantidadAcompanantes) || 0);
-    return n >= 2 ? n : 1;
+    return n >= 1 ? n : 0;
   }, [hayMasPersonas, cantidadAcompanantes]);
+
+  const personasVisita = 1 + acompanantesNum;
 
   const maxRamosPermitidos = personasVisita * 2;
 
@@ -454,12 +456,13 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
 
     const cantAcompNum = Math.floor(Number(cantidadAcompanantes) || 0);
     if (hayMasPersonas) {
-      if (!cantidadAcompanantes.trim() || Number.isNaN(cantAcompNum) || cantAcompNum < 2) {
+      if (!cantidadAcompanantes.trim() || Number.isNaN(cantAcompNum) || cantAcompNum < 1) {
         errs.cantidadAcompanantes =
-          'Ingrese la cantidad total de personas de la visita (mínimo 2).';
+          'Ingrese la cantidad de acompañantes adicionales (mínimo 1).';
       }
     }
-    const personasValidas = hayMasPersonas && cantAcompNum >= 2 ? cantAcompNum : 1;
+    const acompValidos = hayMasPersonas && cantAcompNum >= 1 ? cantAcompNum : 0;
+    const personasValidas = 1 + acompValidos;
     const maxRamosVal = personasValidas * 2;
 
     if (!empresaFinal) {
@@ -480,8 +483,16 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       } else if (cantNum > maxRamosVal) {
         errs[`cant_${prod}`] = `Máximo 2 ramos por persona (${maxRamosVal} ramos para ${personasValidas} ${
           personasValidas === 1 ? 'persona' : 'personas'
+        }${
+          acompValidos > 0
+            ? `: 1 visitante + ${acompValidos} ${
+                acompValidos === 1 ? 'acompañante' : 'acompañantes'
+              }`
+            : ''
         }).`;
-        errs.cantidad = `La cantidad supera el máximo permitido de ${maxRamosVal} ramos (2 por persona).`;
+        errs.cantidad = `La cantidad supera el máximo permitido de ${maxRamosVal} ramos (2 por persona, contando al visitante${
+          acompValidos > 0 ? ` y ${acompValidos} acompañante(s)` : ''
+        }).`;
       }
     }
 
@@ -564,7 +575,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
       const year = new Date().getFullYear();
       const semanaStr = String(semanaCalculada);
       const cantAcompFinal = hayMasPersonas
-        ? Math.max(2, Math.floor(Number(cantidadAcompanantes) || 2))
+        ? Math.max(1, Math.floor(Number(cantidadAcompanantes) || 1))
         : 0;
 
       const listaSolicitudes: ObsequioVisitante[] = productosSeleccionadosOrdenados
@@ -880,9 +891,11 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               <div className="flex justify-between">
                 <span className="text-slate-500">Cantidad Acompañantes:</span>
                 <span className="font-bold text-[#0a2958] text-right">
-                  {primeraExitosa.cantidadAcompanantes && primeraExitosa.cantidadAcompanantes >= 2
-                    ? `${primeraExitosa.cantidadAcompanantes} personas`
-                    : 'Solo 1 persona'}
+                  {primeraExitosa.cantidadAcompanantes && primeraExitosa.cantidadAcompanantes >= 1
+                    ? `${primeraExitosa.cantidadAcompanantes} ${
+                        primeraExitosa.cantidadAcompanantes === 1 ? 'acompañante' : 'acompañantes'
+                      } (${1 + primeraExitosa.cantidadAcompanantes} personas en total)`
+                    : '0 (solo el visitante · 1 persona)'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -1146,7 +1159,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-[#0a2958]" />
-                  <span>¿La visita incluye más de una persona?</span>
+                  <span>¿El visitante viene con acompañantes?</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1170,7 +1183,7 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                         : 'bg-white border-slate-200 text-slate-700 hover:border-[#0a2958]/40'
                     }`}
                   >
-                    No, solo 1 persona
+                    No, solo el visitante
                   </button>
                   <button
                     type="button"
@@ -1192,12 +1205,26 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                         : 'bg-white border-slate-200 text-slate-700 hover:border-[#0a2958]/40'
                     }`}
                   >
-                    Sí, vienen más personas
+                    Sí, vienen acompañantes
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Máximo 2 ramos por persona ({personasVisita}{' '}
-                  {personasVisita === 1 ? 'persona' : 'personas'} = máx. {maxRamosPermitidos} ramos).
+                  {hayMasPersonas && acompanantesNum >= 1 ? (
+                    <>
+                      1 visitante + {acompanantesNum}{' '}
+                      {acompanantesNum === 1 ? 'acompañante' : 'acompañantes'} ={' '}
+                      <strong className="text-[#0a2958]">{personasVisita} personas en total</strong>{' '}
+                      (máx. {maxRamosPermitidos} ramos · 2 por persona).
+                    </>
+                  ) : hayMasPersonas ? (
+                    <>
+                      Se incluye al visitante registrado más los acompañantes que ingrese (máx. 2 ramos por persona).
+                    </>
+                  ) : (
+                    <>
+                      Solo 1 persona (el visitante registrado) · máx. {maxRamosPermitidos} ramos.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -1214,15 +1241,15 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                       </span>
                     </label>
                     <span className="text-[11px] font-bold text-[#0a2958] bg-white px-2.5 py-0.5 rounded-md border border-slate-200">
-                      {Number(cantidadAcompanantes) >= 2
-                        ? `${personasVisita} personas · Máx. ${maxRamosPermitidos} ramos`
-                        : 'Mínimo 2 personas'}
+                      {acompanantesNum >= 1
+                        ? `1 visitante + ${acompanantesNum} acomp. = ${personasVisita} personas · Máx. ${maxRamosPermitidos} ramos`
+                        : 'Mínimo 1 acompañante (total 2+ personas)'}
                     </span>
                   </div>
                   <input
                     id="input-cantidad-acompanantes-ov"
                     type="number"
-                    min={2}
+                    min={1}
                     step={1}
                     inputMode="numeric"
                     value={cantidadAcompanantes}
@@ -1246,8 +1273,11 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                         : 'border-slate-200 focus:border-[#0a2958] focus:ring-[#0a2958]/10'
                     }`}
                   />
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Agregue la cantidad de personas que conforman la visita y les va a solicitar ramo, máximo 2 ramos por persona.
+                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                    Ingrese <strong>solo la cantidad de acompañantes</strong> adicionales al visitante registrado en{' '}
+                    <strong>Nombre Visitante</strong>. El visitante se suma automáticamente al total (ejemplo: si vienen{' '}
+                    <strong>2 acompañantes</strong>, se cuentan <strong>3 personas</strong> en total = hasta{' '}
+                    <strong>6 ramos</strong>, máximo 2 ramos por persona).
                   </p>
                   {errores.cantidadAcompanantes && (
                     <p className="text-[11px] text-[#E60000] font-semibold">
@@ -1378,7 +1408,12 @@ export const ObsequioVisitantesForm: React.FC<ObsequioVisitantesFormProps> = ({
                 <label className="block text-xs font-bold text-slate-700">
                   Producto y Cantidad <span className="text-[#E60000]">*</span>{' '}
                   <span className="text-[11px] font-normal text-slate-400">
-                    (Seleccione un solo producto · Máx. {maxRamosPermitidos} ramos)
+                    (Seleccione un solo producto · {personasVisita}{' '}
+                    {personasVisita === 1 ? 'persona' : 'personas'}
+                    {acompanantesNum > 0
+                      ? `: 1 visitante + ${acompanantesNum} acomp.`
+                      : ' (solo visitante)'}{' '}
+                    · Máx. {maxRamosPermitidos} ramos)
                   </span>
                 </label>
                 {productosSeleccionadosOrdenados.length > 0 && (

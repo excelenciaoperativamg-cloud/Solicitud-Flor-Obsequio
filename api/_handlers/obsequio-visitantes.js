@@ -148,7 +148,8 @@ function normalizarObsequioVisitante(s) {
     observacion: String(s?.observacion || '').trim(),
     notificado: notificadoVal,
     estado: estadoVal,
-    entregado: normalizarEntregadoOV(s?.entregado),
+    entregado:
+      estadoVal === 'Cancelado' ? 'Cancelado' : normalizarEntregadoOV(s?.entregado),
     syncedToDrive: s?.syncedToDrive !== false,
     creadoEn: s?.creadoEn || Date.now(),
   };
@@ -322,7 +323,10 @@ export default async function handler(req, res) {
           });
         }
 
-        const nuevoEntregado = String(body?.entregado ?? '').trim();
+        let nuevoEntregado = String(body?.entregado ?? '').trim();
+        if (hasEstado && nuevoEstado === 'Cancelado') {
+          nuevoEntregado = 'Cancelado';
+        }
         const hasEntregado = nuevoEntregado !== '';
         if (hasEntregado && !ENTREGADOS_PERMITIDOS_OV.includes(nuevoEntregado)) {
           return res.status(400).json({
@@ -462,21 +466,26 @@ export default async function handler(req, res) {
             error: 'Faltan campos obligatorios para registrar en Obsequio Visitantes.',
           });
         }
-        if (Number.isNaN(cantAcompItem) || cantAcompItem < 0 || cantAcompItem === 1) {
+        if (Number.isNaN(cantAcompItem) || cantAcompItem < 0) {
           return res.status(400).json({
             success: false,
-            error:
-              cantAcompItem === 1
-                ? 'Cuando asisten más personas a la visita, Cantidad Acompañantes debe ser mínimo 2 (total de personas en la visita).'
-                : 'La Cantidad Acompañantes no es válida.',
+            error: 'La Cantidad Acompañantes no es válida.',
           });
         }
-        const personasVisita = cantAcompItem >= 2 ? cantAcompItem : 1;
+        const personasVisita = 1 + (cantAcompItem > 0 ? cantAcompItem : 0);
         const maxRamosVisita = personasVisita * 2;
         if (cantItemNum > maxRamosVisita) {
           return res.status(400).json({
             success: false,
-            error: `La cantidad máxima permitida es de 2 ramos por persona (${maxRamosVisita} ramos para ${personasVisita} ${personasVisita === 1 ? 'persona' : 'personas'}).`,
+            error: `La cantidad máxima permitida es de 2 ramos por persona (${maxRamosVisita} ramos para ${personasVisita} ${
+              personasVisita === 1 ? 'persona' : 'personas'
+            }${
+              cantAcompItem > 0
+                ? `: 1 visitante + ${cantAcompItem} ${
+                    cantAcompItem === 1 ? 'acompañante' : 'acompañantes'
+                  }`
+                : ''
+            }).`,
           });
         }
         const permitidos = PRODUCTOS_POR_SEDE[sedeItem];

@@ -356,6 +356,10 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     for (const r of solicitudesEspecialesPersonal) {
       const sem = extraerSemana(r.semana, r.fechaEntrega || r.fechaSolicitud);
       const prodNorm = normalizarProductoConsolidado(r.producto);
+      const estadoNorm = normalizarEstadoConsolidado(r.estado);
+      const entregadoNorm: EstadoEntregaSolicitud = esEstadoCancelado(estadoNorm)
+        ? 'Cancelado'
+        : normalizarEntregadoConsolidado(r.entregado);
       lista.push({
         uid: `ep-${r.id}`,
         id: r.id,
@@ -382,8 +386,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estado: normalizarEstadoConsolidado(r.estado),
-        entregado: normalizarEntregadoConsolidado(r.entregado),
+        estado: estadoNorm,
+        entregado: entregadoNorm,
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
@@ -395,6 +399,10 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     for (const r of solicitudesIntExt) {
       const sem = extraerSemana(r.semana, r.fechaEntrega || r.fechaSolicitud);
       const prodNorm = normalizarProductoConsolidado(r.producto);
+      const estadoNorm = normalizarEstadoConsolidado(r.estado);
+      const entregadoNorm: EstadoEntregaSolicitud = esEstadoCancelado(estadoNorm)
+        ? 'Cancelado'
+        : normalizarEntregadoConsolidado(r.entregado);
       lista.push({
         uid: `ie-${r.id}`,
         id: r.id,
@@ -416,8 +424,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estado: normalizarEstadoConsolidado(r.estado),
-        entregado: normalizarEntregadoConsolidado(r.entregado),
+        estado: estadoNorm,
+        entregado: entregadoNorm,
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: '',
@@ -432,12 +440,16 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       const detalleVisitante = [
         r.nombreVisitante ? `Visitante: ${r.nombreVisitante}` : '',
         typeof r.cantidadAcompanantes === 'number' && r.cantidadAcompanantes > 0
-          ? `Personas visita: ${r.cantidadAcompanantes}`
+          ? `Acompañantes: ${r.cantidadAcompanantes} (${1 + r.cantidadAcompanantes} personas en total)`
           : '',
         r.empresa ? `Empresa: ${r.empresa}` : '',
       ]
         .filter(Boolean)
         .join(' · ');
+      const estadoNorm = normalizarEstadoConsolidado(r.estado);
+      const entregadoNorm: EstadoEntregaSolicitud = esEstadoCancelado(estadoNorm)
+        ? 'Cancelado'
+        : normalizarEntregadoConsolidado(r.entregado);
       lista.push({
         uid: `ov-${r.id}`,
         id: r.id,
@@ -458,8 +470,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         cantidadAprobada: undefined,
         motivo: r.motivo || 'Visitante',
         observacion: r.observacion || '',
-        estado: normalizarEstadoConsolidado(r.estado),
-        entregado: normalizarEntregadoConsolidado(r.entregado),
+        estado: estadoNorm,
+        entregado: entregadoNorm,
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: '',
         fotoCarta: '',
@@ -471,6 +483,10 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
       const sem = extraerSemana(r.semana, r.fechaEntrega || r.fechaSolicitud);
       const prodNorm = normalizarProductoConsolidado(r.producto);
       const detalleComunidad = r.lugar ? String(r.lugar).trim() : '';
+      const estadoNorm = normalizarEstadoConsolidado(r.estado);
+      const entregadoNorm: EstadoEntregaSolicitud = esEstadoCancelado(estadoNorm)
+        ? 'Cancelado'
+        : normalizarEntregadoConsolidado(r.entregado);
       lista.push({
         uid: `sc-${r.id}`,
         id: r.id,
@@ -492,8 +508,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
           typeof r.cantidadAprobada === 'number' ? r.cantidadAprobada : undefined,
         motivo: r.motivo || '—',
         observacion: r.observacion || '',
-        estado: normalizarEstadoConsolidado(r.estado),
-        entregado: normalizarEntregadoConsolidado(r.entregado),
+        estado: estadoNorm,
+        entregado: entregadoNorm,
         notificado: obtenerNotificadoConsolidado(r.estado, r.notificado),
         correoConfirmacion: r.correoConfirmacion || '',
         fotoCarta: r.fotoCarta || '',
@@ -786,6 +802,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
 
     const notificarCorreo =
       soportaAprobacion && (nuevoEstado === 'Aprobado' || nuevoEstado === 'No Aprobado');
+    const entregadoParaEnviar: EstadoEntregaSolicitud | undefined =
+      nuevoEstado === 'Cancelado' ? 'Cancelado' : undefined;
 
     setActualizandoEstadoUid(item.uid);
     setFeedbackEstado(null);
@@ -795,13 +813,16 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
         item.id,
         nuevoEstado,
         cantidadAprobadaParaEnviar,
-        notificarCorreo
+        notificarCorreo,
+        entregadoParaEnviar
       );
       if (res.success) {
         if (res.pendingAppsScriptUpdate) {
           setFeedbackEstado({
             type: 'warning',
-            text: `Estado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEstado}" en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets y enviar el correo automático.`,
+            text: `Estado de ${item.id} (${item.moduloLabel}) cambiado a "${nuevoEstado}"${
+              entregadoParaEnviar ? ` y Entregado a "${entregadoParaEnviar}"` : ''
+            } en respaldo local. Actualice Google Apps Script e implemente una Nueva versión para reflejarlo en Google Sheets y enviar el correo automático.`,
           });
         } else if (notificarCorreo && res.emailNotification?.sent) {
           setFeedbackEstado({
@@ -830,8 +851,8 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
             type: 'success',
             text:
               tabVista === 'activas'
-                ? `Solicitud ${item.id} (${item.moduloLabel}) marcada como "Cancelado" y movida a la pestaña Canceladas.`
-                : `Estado de ${item.id} (${item.moduloLabel}) actualizado a "Cancelado" en Google Sheets.`,
+                ? `Solicitud ${item.id} (${item.moduloLabel}) marcada como "Cancelado" en Estado y Entregado, y movida a la pestaña Canceladas.`
+                : `Estado y Entregado de ${item.id} (${item.moduloLabel}) actualizados a "Cancelado" en Google Sheets.`,
           });
         } else {
           setFeedbackEstado({
@@ -855,6 +876,7 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
     nuevoEntregado: EstadoEntregaSolicitud
   ) => {
     if (!onActualizarEstado) return;
+    if (esEstadoCancelado(item.estado) && nuevoEntregado !== 'Cancelado') return;
     if (nuevoEntregado === item.entregado) return;
 
     setActualizandoEstadoUid(item.uid);
@@ -1618,14 +1640,21 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                         <select
                           aria-label={`Estado de entrega de ${item.id}`}
                           value={item.entregado}
-                          disabled={actualizandoEstadoUid === item.uid}
+                          disabled={
+                            actualizandoEstadoUid === item.uid || esEstadoCancelado(item.estado)
+                          }
+                          title={
+                            esEstadoCancelado(item.estado)
+                              ? 'Cuando el Estado es Cancelado, Entregado permanece automáticamente en Cancelado'
+                              : undefined
+                          }
                           onChange={(e) =>
                             handleCambiarEntregado(
                               item,
                               e.target.value as EstadoEntregaSolicitud
                             )
                           }
-                          className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEntregado(
+                          className={`text-xs font-bold px-2.5 py-1 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${claseSelectEntregado(
                             item.entregado
                           )}`}
                         >
@@ -1887,14 +1916,22 @@ export const ConsolidadoModule: React.FC<ConsolidadoModuleProps> = ({
                     <select
                       aria-label={`Cambiar entregado de ${detalleSeleccionado.id}`}
                       value={detalleSeleccionado.entregado}
-                      disabled={actualizandoEstadoUid === detalleSeleccionado.uid}
+                      disabled={
+                        actualizandoEstadoUid === detalleSeleccionado.uid ||
+                        esEstadoCancelado(detalleSeleccionado.estado)
+                      }
+                      title={
+                        esEstadoCancelado(detalleSeleccionado.estado)
+                          ? 'Cuando el Estado es Cancelado, Entregado permanece automáticamente en Cancelado'
+                          : undefined
+                      }
                       onChange={(e) =>
                         handleCambiarEntregado(
                           detalleSeleccionado,
                           e.target.value as EstadoEntregaSolicitud
                         )
                       }
-                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 ${claseSelectEntregado(
+                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-hidden cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${claseSelectEntregado(
                         detalleSeleccionado.entregado
                       )}`}
                     >

@@ -438,7 +438,9 @@ function leerSolicitudesIntExt(ss) {
     var rawNotifCol = String(celExacto(["NOTIFICADO"], ["NOTIFICADO"]) || "").trim();
     var estadoCanon = normalizarEstadoSolicitudGeneral_(rawEstadoCol, "");
     var estadoVal = estadoCanon || "Pendiente Aprobación";
-    var entregadoVal = normalizarEntregadoSolicitud_(celExacto(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
+    var entregadoVal = estadoVal === "Cancelado"
+      ? "Cancelado"
+      : normalizarEntregadoSolicitud_(celExacto(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
     var notificadoVal = (rawNotifCol && !normalizarEstadoSolicitudGeneral_(rawNotifCol, ""))
       ? rawNotifCol
       : ((!estadoCanon && rawEstadoCol) ? rawEstadoCol : "Registrada");
@@ -507,7 +509,9 @@ function leerEspecialesPersonal(ss) {
     );
     var rawEstadoVal = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
     var estadoVal = normalizarEstadoSolicitudGeneral_(rawEstadoVal, "") || "Pendiente Aprobación";
-    var entregadoVal = normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
+    var entregadoVal = estadoVal === "Cancelado"
+      ? "Cancelado"
+      : normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
     var correoConfVal = String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACION"], ["CORREO", "CONFIRMACI"]) || "").trim();
     var notificadoVal = String(cel(["NOTIFICADO"], ["NOTIFICADO"]) || "angela.garcia@mg-consultores.com").trim();
     out.push({
@@ -567,7 +571,9 @@ function leerSolicitudesComunidad(ss) {
     var correoConfVal = String(cel(["CORREO DE CONFIRMACIÓN", "CORREO DE CONFIRMACION", "CORREO CONFIRMACION"], ["CORREO", "CONFIRMACI"]) || "").trim();
     var rawEstadoVal = String(cel(["ESTADO"], ["ESTADO"]) || "").trim();
     var estadoVal = normalizarEstadoSolicitudGeneral_(rawEstadoVal, "") || "Pendiente Aprobación";
-    var entregadoVal = normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
+    var entregadoVal = estadoVal === "Cancelado"
+      ? "Cancelado"
+      : normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
     var notificadoVal = String(cel(["NOTIFICADO"], ["NOTIFICADO"]) || "Registrada").trim();
     out.push({
       id: id,
@@ -629,7 +635,9 @@ function leerObsequioVisitantes(ss) {
     var rawNotifColOv = String(cel(["NOTIFICADO"], ["NOTIFICAD"]) || "").trim();
     var estadoCanonOv = normalizarEstadoSolicitudGeneral_(rawEstadoColOv, "");
     var estadoValOv = estadoCanonOv || "Pendiente Aprobación";
-    var entregadoValOv = normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
+    var entregadoValOv = estadoValOv === "Cancelado"
+      ? "Cancelado"
+      : normalizarEntregadoSolicitud_(cel(["ENTREGADO", "ENTREGADO?"], []), "En Espera");
     var notificadoValOv = (rawNotifColOv && !normalizarEstadoSolicitudGeneral_(rawNotifColOv, ""))
       ? rawNotifColOv
       : ((!estadoCanonOv && rawEstadoColOv) ? rawEstadoColOv : "Registrada");
@@ -2300,8 +2308,12 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado, cantidad
   }
   var idTarget = String(idSolicitud || "").trim().toUpperCase();
   var estadoVal = String(nuevoEstado || "").trim();
+  var estadoCanon = normalizarEstadoSolicitudGeneral_(estadoVal, "");
   var tieneEntregadoParam = nuevoEntregado !== undefined && nuevoEntregado !== null && String(nuevoEntregado).trim() !== "";
   var entregadoVal = tieneEntregadoParam ? normalizarEntregadoSolicitud_(nuevoEntregado, "En Espera") : "";
+  if (estadoCanon === "Cancelado") {
+    entregadoVal = "Cancelado";
+  }
   var cantAprobVal = parseCantidadAprobadaHoja_(cantidadAprobada);
   if (!idTarget || (!estadoVal && !entregadoVal && cantAprobVal === "")) {
     return { updated: false, message: "Id o datos de actualización inválidos." };
@@ -2335,6 +2347,10 @@ function actualizarEstadoEspecialPersonal(ss, idSolicitud, nuevoEstado, cantidad
       } else if (idxEstado >= 0) {
         estadoResult = normalizarEstadoSolicitudGeneral_(values[r][idxEstado], "") || "Pendiente Aprobación";
       }
+      if (estadoResult === "Cancelado") {
+        entregadoVal = "Cancelado";
+        entregadoResult = "Cancelado";
+      }
       if (idxEntregado >= 0 && entregadoVal) {
         sheet.getRange(r + 1, idxEntregado + 1).setValue(entregadoVal);
       } else if (idxEntregado >= 0) {
@@ -2360,8 +2376,12 @@ function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEsta
   }
   var idTarget = String(idSolicitud || "").trim().toUpperCase();
   var estadoVal = String(nuevoEstado || "").trim();
+  var estadoCanon = normalizarEstadoSolicitudGeneral_(estadoVal, "");
   var tieneEntregadoParam = nuevoEntregado !== undefined && nuevoEntregado !== null && String(nuevoEntregado).trim() !== "";
   var entregadoVal = tieneEntregadoParam ? normalizarEntregadoSolicitud_(nuevoEntregado, "En Espera") : "";
+  if (estadoCanon === "Cancelado") {
+    entregadoVal = "Cancelado";
+  }
   var cantAprobVal = parseCantidadAprobadaHoja_(cantidadAprobada);
   if (!idTarget || (!estadoVal && !entregadoVal && cantAprobVal === "")) {
     return { updated: false, message: "Id o datos de actualización inválidos." };
@@ -2408,6 +2428,10 @@ function actualizarEstadoSolicitudGeneral(ss, sheetNames, idSolicitud, nuevoEsta
         sheet.getRange(r + 1, idxEstado + 1).setValue(estadoVal);
       } else if (idxEstado >= 0) {
         estadoResult = normalizarEstadoSolicitudGeneral_(values[r][idxEstado], "") || "Pendiente Aprobación";
+      }
+      if (estadoResult === "Cancelado") {
+        entregadoVal = "Cancelado";
+        entregadoResult = "Cancelado";
       }
       if (idxEntregado >= 0 && entregadoVal) {
         sheet.getRange(r + 1, idxEntregado + 1).setValue(entregadoVal);
