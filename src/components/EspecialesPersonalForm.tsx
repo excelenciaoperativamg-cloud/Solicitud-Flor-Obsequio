@@ -84,6 +84,7 @@ interface EspecialesPersonalFormProps {
   correosFijosConfig?: CorreoAutorizadoConfig;
 }
 
+const ROSA_OPCIONES_EP = ['Rosa', 'Bouquet'] as const;
 const PRODUCTOS_RESTO_EP = ['Clavel', 'Alstroemeria', 'Gypso'] as const;
 const PRODUCTOS_EP = [
   'Rosa',
@@ -536,9 +537,101 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
       ? nuevoMotivoInput.trim()
       : motivoSeleccionado.trim();
 
-  const rosaActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa');
-  const bouquetActivo = Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet');
-  const rosaExpandido = rosaActivo || bouquetActivo;
+  const rosaGrupoActivo =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa') ||
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet');
+
+  const rosaOpcionSeleccionada: 'Rosa' | 'Bouquet' | null =
+    Object.prototype.hasOwnProperty.call(productosCantidades, 'Bouquet')
+      ? 'Bouquet'
+      : Object.prototype.hasOwnProperty.call(productosCantidades, 'Rosa')
+      ? 'Rosa'
+      : null;
+
+  const toggleRosaGrupo = () => {
+    const estabaActivo = rosaGrupoActivo;
+    setProductosCantidades((prev): Record<string, string> => {
+      const next = { ...prev };
+      if (
+        Object.prototype.hasOwnProperty.call(next, 'Rosa') ||
+        Object.prototype.hasOwnProperty.call(next, 'Bouquet')
+      ) {
+        delete next.Rosa;
+        delete next.Bouquet;
+      } else {
+        next.Rosa = '1';
+      }
+      return next;
+    });
+    if (estabaActivo) {
+      setColoresPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        delete next.Bouquet;
+        return next;
+      });
+      setMostrandoInputColorPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        delete next.Bouquet;
+        return next;
+      });
+      setNuevoColorInputPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        delete next.Bouquet;
+        return next;
+      });
+    }
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.producto;
+      delete next.cantidad;
+      delete next.cant_Rosa;
+      delete next.cant_Bouquet;
+      delete next.color_Rosa;
+      delete next.color_Bouquet;
+      return next;
+    });
+  };
+
+  const seleccionarSubOpcionRosa = (opcion: 'Rosa' | 'Bouquet') => {
+    setProductosCantidades((prev): Record<string, string> => {
+      const cantActual = prev['Rosa'] ?? prev['Bouquet'] ?? '1';
+      const next = { ...prev };
+      delete next.Rosa;
+      delete next.Bouquet;
+      next[opcion] = cantActual;
+      return next;
+    });
+    if (opcion === 'Bouquet') {
+      setColoresPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        return next;
+      });
+      setMostrandoInputColorPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        return next;
+      });
+      setNuevoColorInputPorProducto((prev) => {
+        const next = { ...prev };
+        delete next.Rosa;
+        return next;
+      });
+    }
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.producto;
+      delete next.cantidad;
+      delete next.cant_Rosa;
+      delete next.cant_Bouquet;
+      delete next.color_Rosa;
+      delete next.color_Bouquet;
+      return next;
+    });
+  };
 
   const toggleProducto = (prod: string) => {
     const estabaActivo = Object.prototype.hasOwnProperty.call(productosCantidades, prod);
@@ -696,7 +789,8 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
     }
 
     if (productosSeleccionadosOrdenados.length === 0) {
-      errs.producto = 'Seleccione al menos un producto (Rosa, Clavel, Alstroemeria o Gypso).';
+      errs.producto =
+        'Seleccione al menos un producto (Rosa, Bouquet, Clavel, Alstroemeria o Gypso).';
     } else {
       for (const prod of productosSeleccionadosOrdenados) {
         const cantNum = Number(productosCantidades[prod]);
@@ -1519,125 +1613,96 @@ export const EspecialesPersonalForm: React.FC<EspecialesPersonalFormProps> = ({
                 </span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-                {/* Tarjeta Rosa (muestra una sola vez Rosa con su cantidad y la opción individual de Bouquet) */}
+                {/* Tarjeta Rosa con subopción Rosa / Bouquet */}
                 <div
                   className={`rounded-xl border p-3 transition ${
-                    rosaExpandido
+                    rosaGrupoActivo
                       ? 'border-[#0a2958] bg-[#0a2958]/[0.04] shadow-xs'
                       : 'border-slate-200 bg-white hover:border-[#0a2958]/40'
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() => toggleProducto('Rosa')}
-                    aria-pressed={rosaActivo}
+                    onClick={toggleRosaGrupo}
+                    aria-pressed={rosaGrupoActivo}
                     className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
                   >
                     <span
                       className={`text-xs font-extrabold ${
-                        rosaActivo ? 'text-[#0a2958]' : 'text-slate-700'
+                        rosaGrupoActivo ? 'text-[#0a2958]' : 'text-slate-700'
                       }`}
                     >
                       Rosa
                     </span>
                     <span
                       className={`w-5 h-5 rounded-md flex items-center justify-center border transition ${
-                        rosaActivo
+                        rosaGrupoActivo
                           ? 'bg-[#0a2958] border-[#0a2958] text-white'
                           : 'border-slate-300 bg-white'
                       }`}
                     >
-                      {rosaActivo && <Check className="w-3.5 h-3.5" />}
+                      {rosaGrupoActivo && <Check className="w-3.5 h-3.5" />}
                     </span>
                   </button>
 
-                  {rosaExpandido && (
+                  {rosaGrupoActivo && rosaOpcionSeleccionada && (
                     <div className="mt-3 pt-2.5 border-t border-slate-200/80 space-y-2.5">
-                      {rosaActivo && (
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                            Cantidad (máx. {MAX_RAMOS_POR_PRODUCTO_EP}){' '}
-                            <span className="text-[#E60000]">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            maxLength={2}
-                            value={productosCantidades['Rosa'] ?? ''}
-                            onChange={(e) => cambiarCantidadProducto('Rosa', e.target.value)}
-                            placeholder="Ej: 1"
-                            className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono font-bold text-[#0a2958] bg-white outline-hidden ${
-                              errores['cant_Rosa']
-                                ? 'border-rose-400 bg-rose-50/40'
-                                : 'border-slate-300 focus:border-[#0a2958]'
-                            }`}
-                          />
-                          {errores['cant_Rosa'] && (
-                            <p className="text-[10px] text-[#E60000] font-semibold mt-1">
-                              {errores['cant_Rosa']}
-                            </p>
-                          )}
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                          Opción de Rosa
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {ROSA_OPCIONES_EP.map((subOpc) => {
+                            const subActiva = rosaOpcionSeleccionada === subOpc;
+                            return (
+                              <button
+                                key={subOpc}
+                                type="button"
+                                onClick={() => seleccionarSubOpcionRosa(subOpc)}
+                                aria-pressed={subActiva}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-pointer ${
+                                  subActiva
+                                    ? 'border-[#0a2958] bg-[#0a2958] text-white shadow-2xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0a2958]/40'
+                                }`}
+                              >
+                                <span>{subOpc}</span>
+                                {subActiva && <Check className="w-3 h-3 shrink-0" />}
+                              </button>
+                            );
+                          })}
                         </div>
-                      )}
+                      </div>
 
-                      <div
-                        className={`rounded-lg border p-2 transition ${
-                          bouquetActivo
-                            ? 'border-[#0a2958]/60 bg-white shadow-2xs'
-                            : 'border-slate-200 bg-white/80 hover:border-[#0a2958]/30'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleProducto('Bouquet')}
-                          aria-pressed={bouquetActivo}
-                          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                      <div>
+                        <label
+                          htmlFor={`ep-cantidad-${rosaOpcionSeleccionada}`}
+                          className="block text-[11px] font-bold text-slate-600 mb-1"
                         >
-                          <span
-                            className={`text-[11px] font-bold ${
-                              bouquetActivo ? 'text-[#0a2958]' : 'text-slate-700'
-                            }`}
-                          >
-                            Bouquet
-                          </span>
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center border transition shrink-0 ${
-                              bouquetActivo
-                                ? 'bg-[#0a2958] border-[#0a2958] text-white'
-                                : 'border-slate-300 bg-white'
-                            }`}
-                          >
-                            {bouquetActivo && <Check className="w-3 h-3" />}
-                          </span>
-                        </button>
-
-                        {bouquetActivo && (
-                          <div className="mt-2 pt-2 border-t border-slate-100">
-                            <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                              Cantidad (máx. {MAX_RAMOS_POR_PRODUCTO_EP}){' '}
-                              <span className="text-[#E60000]">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              maxLength={2}
-                              value={productosCantidades['Bouquet'] ?? ''}
-                              onChange={(e) => cambiarCantidadProducto('Bouquet', e.target.value)}
-                              placeholder="Ej: 1"
-                              className={`w-full px-2.5 py-1 text-xs rounded-lg border font-mono font-bold text-[#0a2958] bg-white outline-hidden ${
-                                errores['cant_Bouquet']
-                                  ? 'border-rose-400 bg-rose-50/40'
-                                  : 'border-slate-300 focus:border-[#0a2958]'
-                              }`}
-                            />
-                            {errores['cant_Bouquet'] && (
-                              <p className="text-[10px] text-[#E60000] font-semibold mt-1">
-                                {errores['cant_Bouquet']}
-                              </p>
-                            )}
-                          </div>
+                          Cantidad ({rosaOpcionSeleccionada}){' '}
+                          <span className="text-[#E60000]">*</span>
+                        </label>
+                        <input
+                          id={`ep-cantidad-${rosaOpcionSeleccionada}`}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={2}
+                          value={productosCantidades[rosaOpcionSeleccionada] ?? ''}
+                          onChange={(e) =>
+                            cambiarCantidadProducto(rosaOpcionSeleccionada, e.target.value)
+                          }
+                          placeholder={`Máx. ${MAX_RAMOS_POR_PRODUCTO_EP}`}
+                          className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono font-bold text-[#0a2958] bg-white outline-hidden ${
+                            errores[`cant_${rosaOpcionSeleccionada}`]
+                              ? 'border-rose-400 bg-rose-50/40'
+                              : 'border-slate-300 focus:border-[#0a2958]'
+                          }`}
+                        />
+                        {errores[`cant_${rosaOpcionSeleccionada}`] && (
+                          <p className="text-[10px] text-[#E60000] font-semibold mt-1">
+                            {errores[`cant_${rosaOpcionSeleccionada}`]}
+                          </p>
                         )}
                       </div>
                     </div>
